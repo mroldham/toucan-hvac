@@ -85,7 +85,9 @@ else:
     )
 app.config["MAX_CONTENT_LENGTH"] = 15 * 1024 * 1024
 
-ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
+from modules.photo_manager.formats import SUPPORTED_FORMATS, save_photo
+
+ALLOWED_EXTENSIONS = set(SUPPORTED_FORMATS)
 
 db = SQLAlchemy(app)
 
@@ -358,46 +360,7 @@ def _convert_to_degrees(value):
             return None
 
 
-def extract_gps_coordinates(filepath):
-    try:
-        image = Image.open(filepath)
-        exifdata = image.getexif()
-        if not exifdata:
-            return None, None
-
-        gps_info = {}
-        for tag_id, value in exifdata.items():
-            tag = TAGS.get(tag_id, tag_id)
-            if tag == "GPSInfo":
-                for key in value.keys():
-                    decoded = GPSTAGS.get(key, key)
-                    gps_info[decoded] = value[key]
-
-        if not gps_info:
-            return None, None
-
-        lat = gps_info.get("GPSLatitude")
-        lat_ref = gps_info.get("GPSLatitudeRef")
-        lon = gps_info.get("GPSLongitude")
-        lon_ref = gps_info.get("GPSLongitudeRef")
-
-        if not lat or not lat_ref or not lon or not lon_ref:
-            return None, None
-
-        latitude = _convert_to_degrees(lat)
-        longitude = _convert_to_degrees(lon)
-
-        if latitude is None or longitude is None:
-            return None, None
-
-        if lat_ref in ["S", b"S"]:
-            latitude = -latitude
-        if lon_ref in ["W", b"W"]:
-            longitude = -longitude
-
-        return latitude, longitude
-    except Exception:
-        return None, None
+from modules.photo_manager.metadata import extract_gps_coordinates
 
 
 @app.route("/uploads/<path:filename>")
@@ -413,13 +376,12 @@ def uploaded_photo(filename):
 
 
 def save_uploaded_photo(file_storage, prefix):
-    ext = file_storage.filename.rsplit(".", 1)[1].lower()
-    timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S%f")
-    filename = secure_filename(f"{prefix}_{timestamp}.{ext}")
-    filepath = os.path.join(app.config["UPLOAD_FOLDER"], filename)
-    file_storage.save(filepath)
-    latitude, longitude = extract_gps_coordinates(filepath)
-    return filename, latitude, longitude
+    return save_photo(
+        file_storage,
+        prefix,
+        app.config["UPLOAD_FOLDER"],
+        extract_gps_coordinates
+    )
 
 
 
@@ -754,9 +716,17 @@ def upload_customer_photos(customer_id):
     uploaded = 0
     for photo in valid_files:
         if not allowed_file(photo.filename):
+            flash(f"Unsupported photo format: {photo.filename}")
             continue
 
-        filename, latitude, longitude = save_uploaded_photo(photo, f"customer_{customer.id}")
+        try:
+            filename, latitude, longitude = save_uploaded_photo(
+                photo, f"customer_{customer.id}"
+            )
+        except (ValueError, OSError, Image.DecompressionBombError,
+                Image.DecompressionBombWarning):
+            flash(f"Unable to process photograph: {photo.filename}")
+            continue
         record = CustomerPhoto(
             customer_id=customer.id,
             filename=filename,
@@ -923,9 +893,17 @@ def upload_property_photos(property_id):
     uploaded = 0
     for photo in valid_files:
         if not allowed_file(photo.filename):
+            flash(f"Unsupported photo format: {photo.filename}")
             continue
 
-        filename, latitude, longitude = save_uploaded_photo(photo, f"property_{prop.id}")
+        try:
+            filename, latitude, longitude = save_uploaded_photo(
+                photo, f"property_{prop.id}"
+            )
+        except (ValueError, OSError, Image.DecompressionBombError,
+                Image.DecompressionBombWarning):
+            flash(f"Unable to process photograph: {photo.filename}")
+            continue
         record = PropertyPhoto(
             property_id=prop.id,
             filename=filename,

@@ -422,6 +422,109 @@ class PhotoStorageTests(unittest.TestCase):
                         print("PASS: Email normalization")
                         print("PASS: Duplicate confidence classification")
 
+                        import io
+
+                        for category, owner_id, model, owner_field in [
+                            ("properties", prop.id,
+                             PropertyPhoto, "property_id"),
+                            ("customers", customer.id,
+                             CustomerPhoto, "customer_id")
+                        ]:
+                            stream = io.BytesIO()
+                            Image.new(
+                                "RGB", (800, 600), "turquoise"
+                            ).save(stream, format="HEIF")
+
+                            original_bytes = stream.getvalue()
+
+                            before = model.query.filter_by(
+                                **{owner_field: owner_id}
+                            ).count()
+
+                            with app.test_client() as client:
+                                with client.session_transaction() as session:
+                                    session["user_id"] = user_id
+
+                                response = client.post(
+                                    f"/{category}/{owner_id}/photos/upload",
+                                    data={
+                                        "caption": "HEIC integration test",
+                                        "photos": [
+                                            (io.BytesIO(original_bytes),
+                                             "IMG_TEST.HEIC"),
+                                            (io.BytesIO(b"Invalid image"),
+                                             "invalid.jpg"),
+                                            (io.BytesIO(b"Unsupported file"),
+                                             "notes.txt")
+                                        ]
+                                    },
+                                    content_type="multipart/form-data"
+                                )
+
+                                self.assertEqual(
+                                    response.status_code, 302
+                                )
+
+                                records = model.query.filter_by(
+                                    **{owner_field: owner_id}
+                                )
+
+                                self.assertEqual(
+                                    records.count(), before + 1
+                                )
+
+                                record = records.order_by(
+                                    model.id.desc()
+                                ).first()
+
+                                self.assertEqual(
+                                    record.caption,
+                                    "HEIC integration test"
+                                )
+
+                                self.assertTrue(
+                                    record.filename.endswith(".jpg")
+                                )
+
+                                original = uploads / "originals" / (
+                                    Path(record.filename).stem + ".heic"
+                                )
+
+                                self.assertEqual(
+                                    original.read_bytes(),
+                                    original_bytes
+                                )
+
+                                response = client.get(
+                                    "/uploads/" + record.filename
+                                )
+
+                                self.assertEqual(
+                                    response.status_code, 200
+                                )
+
+                                with Image.open(
+                                    io.BytesIO(response.data)
+                                ) as image:
+                                    self.assertEqual(
+                                        image.format, "JPEG"
+                                    )
+
+                                response.close()
+
+                            print(
+                                f"PASS: {category} HEIC upload"
+                            )
+                            print(
+                                f"PASS: {category} original preserved"
+                            )
+                            print(
+                                f"PASS: {category} invalid files rejected"
+                            )
+                            print(
+                                f"PASS: {category} photograph retrieval"
+                            )
+
                         db.session.remove()
                         db.engine.dispose()
 
