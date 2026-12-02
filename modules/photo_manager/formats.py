@@ -19,7 +19,8 @@ SUPPORTED_FORMATS = {
     "gif": "GIF",
     "webp": "WEBP",
     "heic": "HEIF",
-    "heif": "HEIF"
+    "heif": "HEIF",
+    "mpo": "MPO"
 }
 
 
@@ -51,7 +52,7 @@ def save_photo(file_storage, prefix, upload_folder, gps_reader):
                     "PNG": "png",
                     "GIF": "gif",
                     "WEBP": "webp",
-                    "HEIF": "heic"
+                    "HEIF": "heic", "MPO": "mpo"
                 }
 
                 if detected_format not in canonical_extensions:
@@ -69,7 +70,7 @@ def save_photo(file_storage, prefix, upload_folder, gps_reader):
 
                 latitude, longitude = gps_reader(str(original))
 
-                if extension in {"heic", "heif"}:
+                if extension in {"heic", "heif", "mpo"}:
                     preview = temporary / "preview.jpg"
 
                     exif = image.getexif()
