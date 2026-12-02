@@ -373,6 +373,55 @@ class PhotoStorageTests(unittest.TestCase):
 
                             print("PASS: Administrator dashboard rendering")
 
+                        self.assertEqual(
+                            health["duplicate_customers"], []
+                        )
+
+                        first = Customer(
+                            first_name="Sample",
+                            last_name="Duplicate",
+                            phone="(936) 555-0100",
+                            email="sample@example.invalid"
+                        )
+
+                        second = Customer(
+                            first_name=" SAMPLE ",
+                            last_name="duplicate",
+                            phone="+1 936-555-0100",
+                            email="SAMPLE@example.invalid"
+                        )
+
+                        db.session.add_all([first, second])
+                        db.session.commit()
+
+                        health = collect_health(
+                            db, app.config["UPLOAD_FOLDER"]
+                        )
+
+                        matches = [
+                            group for group in health["duplicate_customers"]
+                            if {c["id"] for c in group["customers"]}
+                            == {first.id, second.id}
+                        ]
+
+                        self.assertEqual(len(matches), 1)
+                        self.assertEqual(matches[0]["confidence"], "High")
+
+                        self.assertEqual(
+                            set(matches[0]["reasons"]),
+                            {
+                                "Matching name",
+                                "Matching phone",
+                                "Matching email"
+                            }
+                        )
+
+                        print("PASS: Duplicate customer detection")
+                        print("PASS: Name normalization")
+                        print("PASS: Phone normalization")
+                        print("PASS: Email normalization")
+                        print("PASS: Duplicate confidence classification")
+
                         db.session.remove()
                         db.engine.dispose()
 

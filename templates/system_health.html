@@ -162,4 +162,47 @@
     {% endfor %}
 </div>
 
+
+<div class="card">
+    <h2>Potential Duplicate Customers</h2>
+
+    <p>{{ health.duplicate_customers|length }}
+       possible duplicate groups.</p>
+
+    <p>Records are flagged for review only.
+       No customers are automatically merged or deleted.</p>
+
+    {% for group in health.duplicate_customers %}
+    <div class="health-stat" style="margin-bottom:14px;">
+
+        <p class="health-warning">
+            <strong>{{ group.confidence }} priority</strong>
+            — {{ group.reasons|join(", ") }}
+        </p>
+
+        {% for customer in group.customers %}
+        <div style="padding:12px 0;
+                    border-bottom:1px solid #cce9e6;">
+            <strong>
+                {{ customer.first_name }}
+                {{ customer.last_name }}
+            </strong>
+
+            <p>Customer ID: {{ customer.id }}</p>
+            <p>Phone: {{ customer.phone or "Not recorded" }}</p>
+            <p>Email: {{ customer.email or "Not recorded" }}</p>
+
+            <a class="action-btn"
+               href="/customers/{{ customer.id }}">
+               Review Customer
+            </a>
+        </div>
+        {% endfor %}
+
+    </div>
+    {% else %}
+    <p>No matching duplicate customers detected.</p>
+    {% endfor %}
+</div>
+
 {% endblock %}

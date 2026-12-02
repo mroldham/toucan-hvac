@@ -6,6 +6,70 @@ import shutil
 from sqlalchemy import inspect, text
 
 
+
+def find_duplicate_customers(connection):
+    groups = defaultdict(list)
+
+    rows = connection.execute(text("""
+        SELECT id, first_name, last_name, phone, email
+        FROM customer
+        ORDER BY last_name, first_name, id
+    """)).mappings()
+
+    for row in rows:
+        record = dict(row)
+
+        first = " ".join(
+            (record["first_name"] or "").casefold().split()
+        )
+        last = " ".join(
+            (record["last_name"] or "").casefold().split()
+        )
+
+        phone = "".join(
+            c for c in (record["phone"] or "") if c.isdigit()
+        )
+
+        if len(phone) == 11 and phone.startswith("1"):
+            phone = phone[1:]
+
+        email = (record["email"] or "").strip().casefold()
+
+        if first and last:
+            groups[("Matching name", first + " " + last)].append(record)
+
+        if len(phone) == 10:
+            groups[("Matching phone", phone)].append(record)
+
+        if email and "@" in email:
+            groups[("Matching email", email)].append(record)
+
+    results = {}
+
+    for (reason, value), members in groups.items():
+        if len(members) < 2:
+            continue
+
+        ids = tuple(sorted(member["id"] for member in members))
+
+        if ids not in results:
+            results[ids] = {
+                "customers": members,
+                "reasons": []
+            }
+
+        results[ids]["reasons"].append(reason)
+
+    for group in results.values():
+        group["confidence"] = (
+            "High" if "Matching name" in group["reasons"]
+            and len(group["reasons"]) > 1
+            else "Review"
+        )
+
+    return list(results.values())
+
+
 def collect_health(db, upload_folder):
     engine = db.engine
     inspector = inspect(engine)
@@ -111,6 +175,12 @@ def collect_health(db, upload_folder):
             if len(group) > 1
         ]
 
+    with engine.connect() as connection:
+        duplicate_customers = (
+            find_duplicate_customers(connection)
+            if "customer" in tables else []
+        )
+
     disk = shutil.disk_usage(uploads)
 
     return {
@@ -132,5 +202,6 @@ def collect_health(db, upload_folder):
         "total_photos": total_photos,
         "available_photos": available_photos,
         "missing": missing,
-        "duplicates": duplicates
+        "duplicates": duplicates,
+        "duplicate_customers": duplicate_customers
     }
