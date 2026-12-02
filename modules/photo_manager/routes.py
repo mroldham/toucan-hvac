@@ -174,7 +174,18 @@ def create_photo_blueprint(
                         Image.DecompressionBombError,
                         Image.DecompressionBombWarning):
 
-                    flash("Unable to restore the selected photograph.")
+                    current_app.logger.exception(
+                        "Photo restoration failed: category=%s record=%s extension=%s content_type=%s",
+                        category,
+                        photo_id,
+                        Path(selected.filename).suffix.lower(),
+                        selected.mimetype
+                    )
+
+                    flash(
+                        "Unable to restore the selected photograph. "
+                        "Diagnostic information recorded."
+                    )
 
                 else:
                     flash("Photograph successfully restored.")
