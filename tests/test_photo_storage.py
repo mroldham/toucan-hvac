@@ -931,6 +931,222 @@ class PhotoStorageTests(unittest.TestCase):
 
                         print("PASS: Original image preserved across all views")
 
+                        missing_record = PropertyPhoto.query.filter_by(
+                            filename="missing.jpg"
+                        ).first()
+
+                        self.assertIsNotNone(missing_record)
+
+                        missing_id = missing_record.id
+                        original_caption = missing_record.caption
+                        original_date = missing_record.uploaded_at
+                        original_property = missing_record.property_id
+                        count_before = PropertyPhoto.query.count()
+
+                        restore_url = (
+                            f"/admin/photos/property_photo/{missing_id}/restore"
+                        )
+
+                        stream = io.BytesIO()
+                        Image.new(
+                            "RGB", (800, 600), "turquoise"
+                        ).save(stream, format="HEIF")
+
+                        contents = stream.getvalue()
+
+                        with app.test_client() as client:
+                            response = client.get(restore_url)
+                            self.assertEqual(response.status_code, 302)
+
+                            print("PASS: Anonymous restoration blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = technician_id
+
+                            response = client.get(restore_url)
+                            self.assertIn(response.status_code, [302, 403])
+
+                            print("PASS: Technician restoration blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = user_id
+
+                            response = client.get(restore_url)
+                            self.assertEqual(response.status_code, 200)
+                            self.assertIn(
+                                b"Restore Missing Photograph",
+                                response.data
+                            )
+
+                            print("PASS: Restoration page rendering")
+
+                            response = client.post(
+                                restore_url,
+                                data={
+                                    "confirmed": "yes",
+                                    "photo": (
+                                        io.BytesIO(contents),
+                                        "recovered.HEIC"
+                                    )
+                                },
+                                content_type="multipart/form-data"
+                            )
+
+                            self.assertEqual(response.status_code, 403)
+
+                            print("PASS: Restoration CSRF protection")
+
+                            with client.session_transaction() as session:
+                                token = session["photo_csrf_token"]
+
+                            response = client.post(
+                                restore_url,
+                                data={
+                                    "csrf_token": token,
+                                    "confirmed": "yes",
+                                    "photo": (
+                                        io.BytesIO(b"invalid image"),
+                                        "invalid.jpg"
+                                    )
+                                },
+                                content_type="multipart/form-data"
+                            )
+
+                            db.session.expire_all()
+
+                            self.assertEqual(
+                                db.session.get(
+                                    PropertyPhoto, missing_id
+                                ).filename,
+                                "missing.jpg"
+                            )
+
+                            print("PASS: Invalid restoration rejected")
+
+                            response = client.post(
+                                restore_url,
+                                data={
+                                    "csrf_token": token,
+                                    "photo": (
+                                        io.BytesIO(contents),
+                                        "recovered.HEIC"
+                                    )
+                                },
+                                content_type="multipart/form-data"
+                            )
+
+                            db.session.expire_all()
+
+                            self.assertEqual(
+                                db.session.get(
+                                    PropertyPhoto, missing_id
+                                ).filename,
+                                "missing.jpg"
+                            )
+
+                            print("PASS: Explicit confirmation required")
+
+                            response = client.post(
+                                restore_url,
+                                data={
+                                    "csrf_token": token,
+                                    "confirmed": "yes",
+                                    "photo": (
+                                        io.BytesIO(contents),
+                                        "recovered.HEIC"
+                                    )
+                                },
+                                content_type="multipart/form-data"
+                            )
+
+                            self.assertEqual(response.status_code, 302)
+
+                            db.session.expire_all()
+
+                            restored = db.session.get(
+                                PropertyPhoto, missing_id
+                            )
+
+                            self.assertEqual(restored.id, missing_id)
+                            self.assertEqual(
+                                restored.caption, original_caption
+                            )
+                            self.assertEqual(
+                                restored.uploaded_at, original_date
+                            )
+                            self.assertEqual(
+                                restored.property_id, original_property
+                            )
+                            self.assertEqual(
+                                PropertyPhoto.query.count(), count_before
+                            )
+
+                            filename = restored.filename
+
+                            self.assertNotEqual(filename, "missing.jpg")
+                            self.assertTrue((uploads / filename).is_file())
+
+                            original = uploads / "originals" / (
+                                Path(filename).stem + ".heic"
+                            )
+
+                            self.assertEqual(
+                                original.read_bytes(), contents
+                            )
+
+                            print("PASS: Missing photograph restored")
+                            print("PASS: Original record and caption preserved")
+                            print("PASS: Historical upload date preserved")
+                            print("PASS: No duplicate photograph records")
+                            print("PASS: Original HEIC preserved")
+
+                            files_before = {
+                                p.relative_to(uploads)
+                                for p in uploads.rglob("*")
+                                if p.is_file()
+                            }
+
+                            response = client.post(
+                                restore_url,
+                                data={
+                                    "csrf_token": token,
+                                    "confirmed": "yes",
+                                    "photo": (
+                                        io.BytesIO(contents),
+                                        "duplicate.HEIC"
+                                    )
+                                },
+                                content_type="multipart/form-data"
+                            )
+
+                            db.session.expire_all()
+
+                            self.assertEqual(
+                                db.session.get(
+                                    PropertyPhoto, missing_id
+                                ).filename,
+                                filename
+                            )
+
+                            self.assertEqual(
+                                files_before,
+                                {
+                                    p.relative_to(uploads)
+                                    for p in uploads.rglob("*")
+                                    if p.is_file()
+                                }
+                            )
+
+                            self.assertEqual(
+                                PropertyPhoto.query.count(), count_before
+                            )
+
+                            print("PASS: Repeat restoration prevented")
+
+                        self.assertFalse(search(availability="missing"))
+
+                        print("PASS: Restored photograph removed from missing list")
+
                         db.session.remove()
                         db.engine.dispose()
 

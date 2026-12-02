@@ -248,6 +248,15 @@
                        photo_id=photo.id) }}">
                     Edit Photo
                 </a>
+                {% else %}
+                <a class="action-btn gold"
+                   href="{{ url_for(
+                       'photo_manager.restore_missing_photo',
+                       category=photo.category,
+                       photo_id=photo.id
+                   ) }}">
+                    Restore Photo
+                </a>
                 {% endif %}
 
 

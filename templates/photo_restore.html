@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+.restore-preview {
+    min-height:220px;
+    background:#edf4f3;
+    border:2px dashed #9cbfbc;
+    border-radius:16px;
+    padding:20px;
+    text-align:center;
+}
+.restore-preview img {
+    max-width:100%;
+    max-height:450px;
+    border-radius:12px;
+}
+.restore-preview img[hidden] {
+    display:none !important;
+}
+.restore-actions {
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-top:20px;
+}
+</style>
+
+<div class="card">
+
+    <h1>Restore Missing Photograph</h1>
+
+    <p>Reconnect a recovered photograph to its existing
+       Toucan record.</p>
+
+    <p><strong>Original caption:</strong>
+        {{ photo.caption or "No caption" }}
+    </p>
+
+    <p><strong>Photograph record:</strong>
+        {{ photo.id }}
+    </p>
+
+    <p><strong>Original filename:</strong>
+        {{ photo.filename }}
+    </p>
+
+    <form method="POST" enctype="multipart/form-data">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf }}">
+
+        <div class="restore-preview">
+            <p id="restore-message">
+                Select the original photograph you have recovered.
+            </p>
+
+            <img id="restore-image"
+                 alt="Selected photograph preview"
+                 hidden>
+        </div>
+
+        <p>
+            <label for="restore-file">
+                <strong>Choose Photograph</strong>
+            </label>
+        </p>
+
+        <input type="file"
+               id="restore-file"
+               name="photo"
+               accept="image/*,.heic,.heif"
+               required>
+
+        <p>
+            <label>
+                <input type="checkbox"
+                       name="confirmed"
+                       value="yes"
+                       required>
+
+                I confirm that this photograph belongs
+                to the existing record shown above.
+            </label>
+        </p>
+
+        <div class="restore-actions">
+
+            <button class="action-btn gold" type="submit">
+                Restore Photograph
+            </button>
+
+            <a class="action-btn"
+               href="{{ url_for('photo_manager.gallery',
+                   availability='missing') }}">
+                Cancel
+            </a>
+
+        </div>
+    </form>
+
+    <p style="color:#087a3c;">
+        Your original caption, customer association,
+        property association and historical upload date
+        will be preserved.
+    </p>
+
+</div>
+
+<script>
+(function () {
+    const input = document.getElementById("restore-file");
+    const image = document.getElementById("restore-image");
+    const message = document.getElementById("restore-message");
+    let previewURL = null;
+
+    input.addEventListener("change", function () {
+        if (previewURL) {
+            URL.revokeObjectURL(previewURL);
+            previewURL = null;
+        }
+
+        image.hidden = true;
+
+        if (!input.files.length) {
+            message.textContent = "Select a photograph.";
+            return;
+        }
+
+        const file = input.files[0];
+
+        message.textContent = file.name;
+        previewURL = URL.createObjectURL(file);
+
+        image.onload = function () {
+            image.hidden = false;
+        };
+
+        image.onerror = function () {
+            image.hidden = true;
+            message.textContent = file.name +
+                " — Preview unavailable. Confirm the original before restoring.";
+        };
+
+        image.src = previewURL;
+    });
+})();
+</script>
+
+{% endblock %}

@@ -2,6 +2,9 @@ from flask import Blueprint, current_app, render_template
 from flask import request
 from .search import search_photos
 from .maps import build_photo_markers
+from .restoration import restore_photo
+from pathlib import Path
+from PIL import Image
 
 from flask import abort, flash, redirect, url_for
 from sqlalchemy import inspect
@@ -124,6 +127,67 @@ def create_photo_blueprint(
             photo=photo,
             category=category,
             rotation=get_rotation(db, category, photo_id),
+            csrf=csrf_token()
+        )
+
+    @bp.route("/<category>/<int:photo_id>/restore",
+              methods=["GET", "POST"])
+    @login_required
+    @admin_required
+    def restore_missing_photo(category, photo_id):
+
+        photo = get_photo(db, category, photo_id)
+
+        if photo is None:
+            abort(404)
+
+        root = Path(current_app.config["UPLOAD_FOLDER"])
+        filename = photo["filename"] or ""
+
+        if not filename or Path(filename).name != filename:
+            abort(400)
+
+        if (root / filename).exists():
+            flash("This photograph already exists. Restoration refused.")
+            return redirect(url_for("photo_manager.gallery"))
+
+        if request.method == "POST":
+            if not valid_csrf(request.form.get("csrf_token")):
+                abort(403)
+
+            selected = request.files.get("photo")
+
+            if not selected or not selected.filename:
+                flash("Please select a photograph.")
+
+            elif request.form.get("confirmed") != "yes":
+                flash("Please confirm that this is the correct photograph.")
+
+            else:
+                try:
+                    restore_photo(
+                        db, root, category,
+                        photo_id, selected
+                    )
+
+                except (ValueError, LookupError, OSError,
+                        Image.DecompressionBombError,
+                        Image.DecompressionBombWarning):
+
+                    flash("Unable to restore the selected photograph.")
+
+                else:
+                    flash("Photograph successfully restored.")
+
+                    return redirect(url_for(
+                        "photo_manager.gallery"
+                    ))
+
+        return render_template(
+            "photo_restore.html",
+            user=current_user(),
+            photo=photo,
+            category=category,
             csrf=csrf_token()
         )
 
