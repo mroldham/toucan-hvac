@@ -71,7 +71,13 @@
       <div class="photo-card">
 
         <a href="/property-photos/{{ photo.id }}">
-          <img src="{{ url_for('uploaded_photo', filename=photo.filename) }}">
+          <img src="{{ url_for('uploaded_photo', filename=photo.filename) }}"
+             alt="Photograph"
+             onerror="this.hidden=true; this.nextElementSibling.hidden=false;">
+        <div class="missing-photo-placeholder" hidden>
+            <strong>Photo unavailable</strong>
+            <small>Original photo record retained</small>
+        </div>
         </a>
 
         <p>{{ photo.caption or "No caption" }}</p>

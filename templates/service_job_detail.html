@@ -87,7 +87,13 @@
   <div class="photo-grid">
     {% for photo in photos %}
       <div class="photo-card">
-        <img src="{{ url_for('uploaded_photo', filename=photo.filename) }}">
+        <img src="{{ url_for('uploaded_photo', filename=photo.filename) }}"
+             alt="Photograph"
+             onerror="this.hidden=true; this.nextElementSibling.hidden=false;">
+        <div class="missing-photo-placeholder" hidden>
+            <strong>Photo unavailable</strong>
+            <small>Original photo record retained</small>
+        </div>
         <p>{{ photo.caption or "No caption" }}</p>
       </div>
     {% else %}

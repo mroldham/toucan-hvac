@@ -74,7 +74,14 @@
 
         <p><b>Phone:</b> {{ customer.phone or "—" }}</p>
         <p><b>Email:</b> {{ customer.email or "—" }}</p>
-        <p><b>Photos:</b> {{ photo_counts.get(customer.id, 0) }}</p>
+        <p><b>Photos:</b>
+    {{ photo_counts.get(customer.id, 0) }}
+    {% if missing_photo_counts.get(customer.id, 0) %}
+        <span style="color:#b45309;">
+            ({{ missing_photo_counts.get(customer.id, 0) }} missing)
+        </span>
+    {% endif %}
+</p>
       </div>
 
       <div class="customer-actions">

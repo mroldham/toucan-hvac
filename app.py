@@ -581,19 +581,39 @@ def customer_value_summary(customer_id):
 @login_required
 def customers():
     customer_list = Customer.query.order_by(Customer.last_name.asc(), Customer.first_name.asc()).all()
-    photo_counts = {
-        row.customer_id: row.count
-        for row in db.session.query(
-            CustomerPhoto.customer_id,
-            db.func.count(CustomerPhoto.id).label("count")
-        ).group_by(CustomerPhoto.customer_id).all()
-    }
+    photo_counts = {}
+    missing_photo_counts = {}
+
+    photo_rows = db.session.query(
+        CustomerPhoto.customer_id,
+        CustomerPhoto.filename
+    ).all()
+
+    photo_rows += db.session.query(
+        Property.customer_id,
+        PropertyPhoto.filename
+    ).join(
+        Property, Property.id == PropertyPhoto.property_id
+    ).all()
+
+    for customer_id, filename in photo_rows:
+        photo_counts[customer_id] = (
+            photo_counts.get(customer_id, 0) + 1
+        )
+
+        if not filename or not os.path.isfile(
+            os.path.join(app.config["UPLOAD_FOLDER"], filename)
+        ):
+            missing_photo_counts[customer_id] = (
+                missing_photo_counts.get(customer_id, 0) + 1
+            )
     return render_template(
         "customers.html",
         user=current_user(),
         customers=customer_list,
         customer_list=customer_list,
-        photo_counts=photo_counts
+        photo_counts=photo_counts,
+        missing_photo_counts=missing_photo_counts
     )
 
 

@@ -107,6 +107,60 @@ class PhotoStorageTests(unittest.TestCase):
                             response.close()
                             print("PASS: Stylesheet available")
 
+                        from app import Customer, CustomerPhoto
+                        from app import Property, PropertyPhoto, customers
+
+                        customer = Customer(
+                            first_name="Test",
+                            last_name="Customer"
+                        )
+                        db.session.add(customer)
+                        db.session.flush()
+
+                        prop = Property(
+                            customer_id=customer.id,
+                            property_name="Test Property",
+                            address="Test Address"
+                        )
+                        db.session.add(prop)
+                        db.session.flush()
+
+                        db.session.add_all([
+                            CustomerPhoto(
+                                customer_id=customer.id,
+                                filename="test.jpg"
+                            ),
+                            PropertyPhoto(
+                                property_id=prop.id,
+                                filename="test.jpg"
+                            ),
+                            PropertyPhoto(
+                                property_id=prop.id,
+                                filename="missing.jpg"
+                            )
+                        ])
+                        db.session.commit()
+
+                        with app.test_request_context("/customers"):
+                            from flask import session
+                            session["user_id"] = user_id
+
+                            with patch(
+                                "app.render_template",
+                                side_effect=lambda *a, **kw: kw
+                            ):
+                                result = customers()
+
+                            self.assertEqual(
+                                result["photo_counts"][customer.id], 3
+                            )
+                            self.assertEqual(
+                                result["missing_photo_counts"][customer.id], 1
+                            )
+
+                        print("PASS: Combined customer and property photo count")
+                        print("PASS: Accurate missing photo count")
+
                         db.session.remove()
                         db.engine.dispose()
 

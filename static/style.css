@@ -3219,3 +3219,25 @@ a.action-btn:hover {
     }
 }
 
+
+/* Missing photograph placeholder */
+.missing-photo-placeholder:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 180px;
+    padding: 16px;
+    text-align: center;
+    background: #f4f8f8;
+    border: 1px dashed #9cbfbc;
+    border-radius: 12px;
+    color: #526865;
+}
+
+.photo-card img[hidden],
+.missing-photo-placeholder[hidden] {
+    display: none !important;
+}
+
