@@ -35,7 +35,8 @@ def build_photo_markers(photos):
             "property_name": photo["property_name"],
             "address": photo["address"],
             "date_taken": photo["date_taken"],
-            "available": photo["available"]
+            "available": photo["available"],
+            "rotation": photo.get("rotation", 0)
         })
 
     return markers, without_location

@@ -72,6 +72,10 @@
 
         <a href="/property-photos/{{ photo.id }}">
           <img src="{{ url_for('uploaded_photo', filename=photo.filename) }}"
+             style="transform:rotate({{ photo_rotation('property_photo', photo.id) }}deg);
+             {% if photo_rotation('property_photo', photo.id) in [90,270] %}
+             object-fit:contain;scale:0.75;
+             {% endif %}"
              alt="Photograph"
              onerror="this.hidden=true; this.nextElementSibling.hidden=false;">
         <div class="missing-photo-placeholder" hidden>

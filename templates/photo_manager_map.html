@@ -125,6 +125,14 @@
                 image.src = link.href;
                 image.alt = photo.caption;
                 image.loading = "lazy";
+                const rotation = Number(photo.rotation) || 0;
+                image.style.transform =
+                    "rotate(" + rotation + "deg)";
+
+                if (rotation % 180 !== 0) {
+                    image.style.scale = "0.75";
+                }
+
 
                 link.appendChild(image);
                 item.appendChild(link);

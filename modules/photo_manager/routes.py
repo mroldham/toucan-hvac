@@ -3,6 +3,14 @@ from flask import request
 from .search import search_photos
 from .maps import build_photo_markers
 
+from flask import abort, flash, redirect, url_for
+from sqlalchemy import inspect
+from .editing import (
+    csrf_token, valid_csrf, get_photo,
+    get_rotation, save_edit
+)
+
+
 
 def create_photo_blueprint(
     db, login_required, admin_required, current_user
@@ -64,6 +72,59 @@ def create_photo_blueprint(
             view=view,
             markers=markers,
             without_location=without_location
+        )
+
+    @bp.route("/<category>/<int:photo_id>/edit",
+              methods=["GET", "POST"])
+    @login_required
+    @admin_required
+    def edit_photo(category, photo_id):
+
+        if not inspect(db.engine).has_table("photo_edit_settings"):
+            abort(503, description="Photo editing setup incomplete.")
+
+        photo = get_photo(db, category, photo_id)
+
+        if photo is None:
+            abort(404)
+
+        if request.method == "POST":
+
+            if not valid_csrf(request.form.get("csrf_token")):
+                abort(403)
+
+            try:
+                rotation = int(request.form.get("rotation", "0"))
+                caption = request.form.get("caption", "").strip()
+
+                save_edit(
+                    db, category, photo_id,
+                    rotation, caption, current_user().id
+                )
+
+            except (ValueError, LookupError):
+                flash("Invalid photograph editing settings.")
+                return redirect(url_for(
+                    "photo_manager.edit_photo",
+                    category=category,
+                    photo_id=photo_id
+                ))
+
+            flash("Photograph changes saved.")
+
+            return redirect(url_for(
+                "photo_manager.edit_photo",
+                category=category,
+                photo_id=photo_id
+            ))
+
+        return render_template(
+            "photo_editor.html",
+            user=current_user(),
+            photo=photo,
+            category=category,
+            rotation=get_rotation(db, category, photo_id),
+            csrf=csrf_token()
         )
 
     return bp

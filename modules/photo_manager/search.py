@@ -46,6 +46,21 @@ def search_photos(db, upload_folder, filters):
                 photo["category"] = category
                 rows.append(photo)
 
+    rotations = {}
+
+    if "photo_edit_settings" in tables:
+        with engine.connect() as connection:
+            settings = connection.execute(text("""
+                SELECT photo_category, photo_id, rotation
+                FROM photo_edit_settings
+            """)).mappings()
+
+            rotations = {
+                (row["photo_category"], row["photo_id"]):
+                row["rotation"]
+                for row in settings
+            }
+
     query = filters.get("q", "").strip().casefold()
     location = filters.get("location", "").strip().casefold()
     availability = filters.get("availability", "all")
@@ -57,6 +72,15 @@ def search_photos(db, upload_folder, filters):
     results = []
 
     for photo in rows:
+        rotation = rotations.get(
+            (photo["category"], photo["id"]), 0
+        )
+
+        photo["rotation"] = (
+            rotation if rotation in {0, 90, 180, 270}
+            else 0
+        )
+
         if category != "all" and photo["category"] != category:
             continue
 

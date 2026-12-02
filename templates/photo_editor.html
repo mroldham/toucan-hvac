@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+.photo-editor-stage {
+    background: #edf4f3;
+    border: 1px solid #cce9e6;
+    border-radius: 16px;
+    padding: 20px;
+    min-height: 260px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: auto;
+}
+
+.photo-editor-stage img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+.photo-editor-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 18px 0;
+}
+
+.photo-editor-controls .action-btn {
+    margin: 0;
+}
+
+#editor-caption {
+    width: 100%;
+    box-sizing: border-box;
+}
+</style>
+
+<div class="card">
+
+    <h1>Edit Photograph</h1>
+
+    <p>Rotate the photograph or update its description.
+       Your original image will not be modified.</p>
+
+    <div class="photo-editor-stage">
+
+        <img id="editor-image"
+             src="{{ url_for('uploaded_photo', filename=photo.filename) }}"
+             alt="Photograph being edited">
+
+    </div>
+
+    <div class="photo-editor-controls">
+
+        <button type="button" class="action-btn"
+                id="rotate-left">
+            ↶ Rotate Left
+        </button>
+
+        <button type="button" class="action-btn"
+                id="rotate-right">
+            ↷ Rotate Right
+        </button>
+
+        <button type="button" class="action-btn gold"
+                id="reset-rotation">
+            Reset Orientation
+        </button>
+
+    </div>
+
+    <p>Rotation: <strong id="rotation-display"></strong></p>
+
+    <form method="POST">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf }}">
+
+        <input type="hidden"
+               name="rotation"
+               id="rotation-value"
+               value="{{ rotation }}">
+
+        <label for="editor-caption">
+            <strong>Photograph Caption</strong>
+        </label>
+
+        <input id="editor-caption"
+               name="caption"
+               maxlength="255"
+               value="{{ photo.caption or '' }}">
+
+        <div class="photo-editor-controls">
+
+            <button type="submit" class="action-btn gold">
+                Save Changes
+            </button>
+
+            <a class="action-btn"
+               href="{{ url_for('photo_manager.gallery') }}">
+                Back to Photo Manager
+            </a>
+
+        </div>
+
+    </form>
+
+    <p style="color:#087a3c;">
+        ✓ Original photograph preserved
+    </p>
+
+</div>
+
+<script>
+(function () {
+    const image = document.getElementById("editor-image");
+    const field = document.getElementById("rotation-value");
+    const display = document.getElementById("rotation-display");
+
+    let rotation = Number(field.value) || 0;
+
+    function update() {
+        image.style.transform = "rotate(" + rotation + "deg)";
+        image.style.maxWidth =
+            rotation % 180 ? "55%" : "100%";
+
+        field.value = rotation;
+        display.textContent = rotation + "°";
+    }
+
+    document.getElementById("rotate-left")
+        .addEventListener("click", function () {
+            rotation = (rotation + 270) % 360;
+            update();
+        });
+
+    document.getElementById("rotate-right")
+        .addEventListener("click", function () {
+            rotation = (rotation + 90) % 360;
+            update();
+        });
+
+    document.getElementById("reset-rotation")
+        .addEventListener("click", function () {
+            rotation = 0;
+            update();
+        });
+
+    update();
+})();
+</script>
+
+{% endblock %}

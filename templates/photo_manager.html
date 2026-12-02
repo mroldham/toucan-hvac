@@ -182,6 +182,10 @@
                target="_blank" rel="noopener">
 
                 <img loading="lazy"
+                     style="transform:rotate({{ photo.rotation }}deg);
+                     {% if photo.rotation in [90, 270] %}
+                     object-fit:contain; scale:0.75;
+                     {% endif %}"
                      src="{{ url_for('uploaded_photo',filename=photo.filename) }}"
                      alt="Customer photograph"
                      onerror="this.style.display='none'; this.parentElement.nextElementSibling.hidden=false; this.parentElement.nextElementSibling.style.display='flex';">
@@ -237,6 +241,15 @@
             {% endif %}
 
             <div class="pm-actions">
+                {% if photo.available %}
+                <a class="action-btn gold"
+                   href="{{ url_for('photo_manager.edit_photo',
+                       category=photo.category,
+                       photo_id=photo.id) }}">
+                    Edit Photo
+                </a>
+                {% endif %}
+
 
                 <a class="action-btn"
                    href="/customers/{{ photo.customer_id }}">

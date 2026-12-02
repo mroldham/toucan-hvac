@@ -6,8 +6,12 @@
     <p>{{ subtitle }}</p>
   {% endif %}
 
-  <div style="text-align:center;">
-    <img src="{{ photo_url }}" style="max-width:100%;max-height:80vh;border-radius:18px;box-shadow:0 8px 30px rgba(0,0,0,0.15);">
+  <div style="text-align:center;overflow:auto;padding:24px;">
+    <img src="{{ photo_url }}" style="max-width:{{ '55%' if rotation|default(0) in [90,270] else '100%' }};
+    max-height:65vh;
+    border-radius:18px;
+    box-shadow:0 8px 30px rgba(0,0,0,0.15);
+    transform:rotate({{ rotation|default(0) }}deg);">
   </div>
 
   {% if caption %}

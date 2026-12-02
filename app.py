@@ -756,6 +756,7 @@ def customer_photo_view(photo_id):
         "photo_view.html",
         user=current_user(),
         photo_url=url_for("uploaded_photo", filename=photo.filename),
+        rotation=photo_rotation("customer_photo", photo.id),
         title=f"{customer.first_name} {customer.last_name} photo",
         caption=photo.caption,
         latitude=photo.latitude,
@@ -934,6 +935,7 @@ def property_photo_view(photo_id):
         "photo_view.html",
         user=current_user(),
         photo_url=url_for("uploaded_photo", filename=photo.filename),
+        rotation=photo_rotation("property_photo", photo.id),
         title=f"{prop.property_name} photo",
         caption=photo.caption,
         latitude=photo.latitude,
@@ -4737,6 +4739,19 @@ app.register_blueprint(
         current_user
     )
 )
+
+
+# Shared photograph presentation settings
+from modules.photo_manager.editing import get_rotation
+from sqlalchemy import inspect as sa_inspect
+
+
+@app.template_global("photo_rotation")
+def photo_rotation(category, photo_id):
+    if not sa_inspect(db.engine).has_table("photo_edit_settings"):
+        return 0
+
+    return get_rotation(db, category, photo_id)
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5001))

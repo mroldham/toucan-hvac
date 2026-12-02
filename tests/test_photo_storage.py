@@ -725,6 +725,212 @@ class PhotoStorageTests(unittest.TestCase):
                             print("PASS: Administrator map rendering")
                             print("PASS: Map search filters")
 
+                        import hashlib
+                        import importlib.util
+                        from alembic.migration import MigrationContext
+                        from alembic.operations import Operations
+                        from sqlalchemy import text
+
+                        migration = PROJECT / (
+                            "migrations/versions/"
+                            "8b2e61f4c901_photo_edit_settings.py"
+                        )
+
+                        spec = importlib.util.spec_from_file_location(
+                            "photo_edit_migration", migration
+                        )
+
+                        module = importlib.util.module_from_spec(spec)
+                        spec.loader.exec_module(module)
+
+                        technician_id = technician.id
+
+                        db.session.commit()
+                        db.session.remove()
+
+                        with db.engine.begin() as connection:
+                            context = MigrationContext.configure(connection)
+
+                            with Operations.context(context):
+                                module.upgrade()
+
+                        photo_record = PropertyPhoto.query.filter_by(
+                            caption="Capture date test"
+                        ).first()
+
+                        photo_id = photo_record.id
+                        original_caption = photo_record.caption
+
+                        original_hash = hashlib.sha256(
+                            dated_image.read_bytes()
+                        ).hexdigest()
+
+                        edit_url = (
+                            f"/admin/photos/property_photo/{photo_id}/edit"
+                        )
+
+                        with app.test_client() as client:
+
+                            response = client.get(edit_url)
+                            self.assertEqual(response.status_code, 302)
+
+                            print("PASS: Anonymous photo editing blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = technician_id
+
+                            response = client.get(edit_url)
+                            self.assertIn(
+                                response.status_code, [302, 403]
+                            )
+
+                            print("PASS: Technician photo editing blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = user_id
+
+                            response = client.get(edit_url)
+                            self.assertEqual(response.status_code, 200)
+
+                            response = client.post(edit_url, data={
+                                "rotation": "90",
+                                "caption": "Unauthorized change"
+                            })
+
+                            self.assertEqual(response.status_code, 403)
+
+                            db.session.expire_all()
+
+                            self.assertEqual(
+                                db.session.get(
+                                    PropertyPhoto, photo_id
+                                ).caption,
+                                original_caption
+                            )
+
+                            print("PASS: CSRF protection")
+
+                            with client.session_transaction() as session:
+                                token = session["photo_csrf_token"]
+
+                            response = client.post(edit_url, data={
+                                "csrf_token": token,
+                                "rotation": "90",
+                                "caption": "Updated equipment label"
+                            })
+
+                            self.assertEqual(response.status_code, 302)
+
+                            db.session.expire_all()
+
+                            self.assertEqual(
+                                db.session.get(
+                                    PropertyPhoto, photo_id
+                                ).caption,
+                                "Updated equipment label"
+                            )
+
+                            from modules.photo_manager.editing import get_rotation
+
+                            self.assertEqual(
+                                get_rotation(
+                                    db, "property_photo", photo_id
+                                ),
+                                90
+                            )
+
+                            print("PASS: Caption editing")
+                            print("PASS: Rotation settings saved")
+
+                            matches = search(q="Updated equipment label")
+
+                            self.assertEqual(len(matches), 1)
+                            self.assertEqual(matches[0]["rotation"], 90)
+
+                            print("PASS: Saved rotation in gallery")
+
+                            response = client.post(edit_url, data={
+                                "csrf_token": token,
+                                "rotation": "45",
+                                "caption": "Invalid rotation"
+                            })
+
+                            self.assertEqual(response.status_code, 302)
+
+                            self.assertEqual(
+                                get_rotation(
+                                    db, "property_photo", photo_id
+                                ),
+                                90
+                            )
+
+                            print("PASS: Invalid rotation rejected")
+
+                            response = client.post(edit_url, data={
+                                "csrf_token": token,
+                                "rotation": "0",
+                                "caption": "Updated equipment label"
+                            })
+
+                            self.assertEqual(response.status_code, 302)
+
+                            self.assertEqual(
+                                get_rotation(
+                                    db, "property_photo", photo_id
+                                ),
+                                0
+                            )
+
+                            print("PASS: Original orientation restored")
+
+                        self.assertEqual(
+                            hashlib.sha256(
+                                dated_image.read_bytes()
+                            ).hexdigest(),
+                            original_hash
+                        )
+
+                        print("PASS: Original photograph unchanged")
+
+                        from modules.photo_manager.editing import save_edit
+
+                        save_edit(
+                            db, "property_photo", photo_id,
+                            90, "Updated equipment label", user_id
+                        )
+
+                        record = db.session.get(PropertyPhoto, photo_id)
+                        owner_id = record.property_id
+
+                        with app.test_client() as client:
+                            with client.session_transaction() as session:
+                                session["user_id"] = user_id
+
+                            for url in [
+                                f"/property-photos/{photo_id}",
+                                f"/properties/{owner_id}",
+                                "/admin/photos/?q=Updated+equipment+label"
+                            ]:
+                                response = client.get(url)
+                                self.assertEqual(response.status_code, 200)
+                                self.assertIn(b"rotate(90deg)", response.data)
+
+                        print("PASS: Shared orientation across all three views")
+
+                        save_edit(
+                            db, "property_photo", photo_id,
+                            0, "Updated equipment label", user_id
+                        )
+
+                        self.assertEqual(
+                            hashlib.sha256(
+                                dated_image.read_bytes()
+                            ).hexdigest(),
+                            original_hash
+                        )
+
+                        print("PASS: Original image preserved across all views")
+
                         db.session.remove()
                         db.engine.dispose()
 
