@@ -44,8 +44,21 @@ def save_photo(file_storage, prefix, upload_folder, gps_reader):
             warnings.simplefilter("error", Image.DecompressionBombWarning)
 
             with Image.open(original) as image:
-                if image.format != SUPPORTED_FORMATS[extension]:
-                    raise ValueError("File contents do not match image format")
+                detected_format = image.format
+
+                canonical_extensions = {
+                    "JPEG": "jpg",
+                    "PNG": "png",
+                    "GIF": "gif",
+                    "WEBP": "webp",
+                    "HEIF": "heic"
+                }
+
+                if detected_format not in canonical_extensions:
+                    raise ValueError("Unsupported image contents")
+
+                if detected_format != SUPPORTED_FORMATS[extension]:
+                    extension = canonical_extensions[detected_format]
 
                 image.verify()
 

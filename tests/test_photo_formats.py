@@ -109,12 +109,40 @@ class PhotoFormatTests(unittest.TestCase):
     def test_wrong_extension(self):
         contents = self.make_image("JPEG")
 
-        with self.assertRaises(ValueError):
-            self.upload(contents, "wrong.png")
+        filename, _, _ = self.upload(
+            contents, "wrong.png"
+        )
 
-        self.assertEqual(list(self.root.iterdir()), [])
+        self.assertTrue(filename.endswith(".jpg"))
 
-        print("PASS: Incorrect file extension rejected")
+        self.assertEqual(
+            (self.root / filename).read_bytes(),
+            contents
+        )
+
+        print("PASS: JPEG with incorrect extension corrected")
+
+    def test_apple_photos_format_mismatch(self):
+        contents = self.make_image("HEIF")
+
+        filename, _, _ = self.upload(
+            contents, "photo.jpg"
+        )
+
+        self.assertTrue(filename.endswith(".jpg"))
+
+        original = (
+            self.root / "originals"
+            / (Path(filename).stem + ".heic")
+        )
+
+        self.assertEqual(original.read_bytes(), contents)
+
+        with Image.open(self.root / filename) as image:
+            self.assertEqual(image.format, "JPEG")
+
+        print("PASS: HEIF contents detected despite JPEG extension")
+        print("PASS: Original photograph preserved")
 
 
 if __name__ == "__main__":
