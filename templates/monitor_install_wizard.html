@@ -69,6 +69,9 @@
     <h2>Assign Monitor</h2>
 
     <form method="POST">
+        <input type="hidden" name="csrf_token"
+               value="{{ csrf }}">
+
 
       <div class="install-field">
         <label>Device UID</label>
@@ -103,7 +106,25 @@
       </div>
 
       <button class="action-btn" type="submit">Assign Monitor</button>
-    </form>
+
+        <div style="margin:16px 0;">
+
+            <label for="installation-notes">
+                Installation Notes
+            </label>
+
+            <textarea id="installation-notes"
+                      name="notes"
+                      rows="4"
+                      placeholder="Sensor locations, installation details, wiring and other notes"></textarea>
+
+            <small>
+                Leave blank to retain existing installation notes.
+            </small>
+
+        </div>
+
+</form>
   </div>
 
   <div>

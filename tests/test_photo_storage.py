@@ -1251,6 +1251,319 @@ class PhotoStorageTests(unittest.TestCase):
                         )
 
                         print("PASS: Original photograph unchanged after download")
+
+                        # Equipment lifecycle integration tests
+                        from modules.equipment_manager.lifecycle import (
+                            get_lifecycle
+                        )
+                        from sqlalchemy import text
+                        import importlib.util
+
+                        migration_path = (
+                            Path(__file__).resolve().parents[1]
+                            / "migrations" / "versions"
+                            / "b74e92c135a0_equipment_photo_intelligence.py"
+                        )
+
+                        spec = importlib.util.spec_from_file_location(
+                            "equipment_lifecycle_migration",
+                            migration_path
+                        )
+
+                        module = importlib.util.module_from_spec(spec)
+                        spec.loader.exec_module(module)
+
+                        db.session.commit()
+                        db.session.remove()
+
+                        with db.engine.begin() as connection:
+                            context = MigrationContext.configure(connection)
+
+                            with Operations.context(context):
+                                module.upgrade()
+
+                        unit = Equipment.query.first()
+                        self.assertIsNotNone(unit)
+
+                        equipment_id = unit.id
+                        property_id = unit.property_id
+
+                        original_record = tuple(db.session.execute(
+                            text("SELECT * FROM equipment WHERE id = :id"),
+                            {"id": equipment_id}
+                        ).one())
+
+                        detail_url = f"/equipment/{equipment_id}"
+                        archive_url = detail_url + "/archive"
+                        restore_url = detail_url + "/restore"
+                        replace_url = detail_url + "/replace"
+                        delete_url = detail_url + "/delete"
+                        monitor_url = "/monitoring/platform/install/wizard"
+
+                        with app.test_client() as client:
+
+                            for url in (replace_url, monitor_url):
+                                response = client.get(url)
+                                self.assertIn(
+                                    response.status_code, [302, 401, 403]
+                                )
+
+                            print("PASS: Anonymous lifecycle access blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = technician_id
+
+                            for url in (replace_url, monitor_url, delete_url):
+                                response = client.get(url)
+                                self.assertIn(response.status_code, [302, 403])
+
+                            for url in (archive_url, restore_url):
+                                response = client.post(url)
+                                self.assertIn(response.status_code, [302, 403])
+
+                            print("PASS: Technician lifecycle modifications blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = user_id
+
+                            response = client.get(detail_url)
+                            self.assertEqual(response.status_code, 200)
+                            self.assertIn(b"Equipment Lifecycle", response.data)
+
+                            print("PASS: Equipment lifecycle panel rendered")
+
+                            response = client.get(replace_url)
+                            self.assertEqual(response.status_code, 200)
+
+                            print("PASS: Equipment replacement form rendered")
+
+                            with client.session_transaction() as session:
+                                lifecycle_token = session["photo_csrf_token"]
+
+                            response = client.post(archive_url)
+                            self.assertEqual(response.status_code, 403)
+
+                            print("PASS: Equipment lifecycle CSRF protection")
+
+                            response = client.post(archive_url, data={
+                                "csrf_token": lifecycle_token
+                            })
+
+                            self.assertEqual(response.status_code, 302)
+                            self.assertEqual(
+                                get_lifecycle(db, equipment_id)["status"],
+                                "archived"
+                            )
+
+                            print("PASS: Equipment archived through website")
+
+                            response = client.get(
+                                f"/properties/{property_id}"
+                            )
+
+                            self.assertEqual(response.status_code, 200)
+                            self.assertIn(b"Equipment History", response.data)
+
+                            print("PASS: Archived equipment history rendered")
+
+                            response = client.post(restore_url, data={
+                                "csrf_token": lifecycle_token
+                            })
+
+                            self.assertEqual(response.status_code, 302)
+                            self.assertEqual(
+                                get_lifecycle(db, equipment_id)["status"],
+                                "active"
+                            )
+
+                            print("PASS: Equipment restored through website")
+
+                            response = client.get(delete_url)
+                            self.assertEqual(response.status_code, 302)
+
+                            self.assertEqual(
+                                tuple(db.session.execute(
+                                    text("SELECT * FROM equipment WHERE id = :id"),
+                                    {"id": equipment_id}
+                                ).one()),
+                                original_record
+                            )
+
+                            print("PASS: Permanent equipment deletion prevented")
+
+                            for url in (
+                                "/equipment?status=active",
+                                "/equipment?status=history",
+                                "/reports/equipment?status=all",
+                                "/reports/filters"
+                            ):
+                                response = client.get(url)
+                                self.assertEqual(response.status_code, 200)
+
+                            print("PASS: Equipment directory and reports rendered")
+
+                            response = client.get(
+                                "/monitoring/platform/install"
+                            )
+
+                            self.assertEqual(response.status_code, 302)
+
+                            print("PASS: Legacy monitor installation redirected")
+
+                            response = client.get(monitor_url)
+                            self.assertEqual(response.status_code, 200)
+
+                            print("PASS: Protected monitor wizard rendered")
+
+                            response = client.post(monitor_url)
+                            self.assertEqual(response.status_code, 403)
+
+                            print("PASS: Monitor installation CSRF protection")
+
+                            replacement_data = {
+                                "csrf_token": lifecycle_token,
+                                "confirmed": "yes",
+                                "unit_name": "Lifecycle Test Replacement",
+                                "heat_type": "Gas",
+                                "filter_size": "20x25x4",
+                                "refrigerant_type": "R-454B",
+                                "model_number": "TEST-NEW-MODEL",
+                                "serial_number": "TEST-NEW-SERIAL",
+                                "installed_on": "2026-12-02",
+                                "retired_on": "2026-12-02",
+                                "retirement_reason": "Regression test replacement"
+                            }
+
+                            before = Equipment.query.count()
+
+                            unconfirmed = dict(replacement_data)
+                            unconfirmed.pop("confirmed")
+
+                            response = client.post(
+                                replace_url,
+                                data=unconfirmed
+                            )
+
+                            self.assertEqual(Equipment.query.count(), before)
+
+                            self.assertEqual(
+                                get_lifecycle(db, equipment_id)["status"],
+                                "active"
+                            )
+
+                            print("PASS: Replacement requires confirmation")
+
+                            response = client.post(
+                                replace_url,
+                                data=replacement_data
+                            )
+
+                            self.assertEqual(response.status_code, 302)
+
+                            old_lifecycle = get_lifecycle(db, equipment_id)
+
+                            self.assertEqual(
+                                old_lifecycle["status"], "retired"
+                            )
+
+                            new_id = old_lifecycle["replacement_equipment_id"]
+
+                            self.assertIsNotNone(new_id)
+                            self.assertNotEqual(new_id, equipment_id)
+
+                            self.assertEqual(
+                                get_lifecycle(db, new_id)["status"], "active"
+                            )
+
+                            self.assertEqual(
+                                Equipment.query.count(), before + 1
+                            )
+
+                            new_unit = db.session.get(Equipment, new_id)
+
+                            self.assertEqual(
+                                new_unit.property_id, property_id
+                            )
+
+                            self.assertEqual(
+                                new_unit.model_number, "TEST-NEW-MODEL"
+                            )
+
+                            print("PASS: Website replacement workflow successful")
+
+                            self.assertEqual(
+                                tuple(db.session.execute(
+                                    text("SELECT * FROM equipment WHERE id = :id"),
+                                    {"id": equipment_id}
+                                ).one()),
+                                original_record
+                            )
+
+                            print("PASS: Original equipment preserved after replacement")
+
+                            response = client.post(
+                                replace_url,
+                                data=replacement_data
+                            )
+
+                            self.assertEqual(
+                                Equipment.query.count(), before + 1
+                            )
+
+                            print("PASS: Duplicate website replacement prevented")
+
+                            monitor_data = {
+                                "csrf_token": lifecycle_token,
+                                "device_uid": "LIFECYCLE-TEST-MONITOR",
+                                "device_name": "Test Monitor",
+                                "property_id": str(property_id),
+                                "equipment_id": str(equipment_id)
+                            }
+
+                            response = client.post(
+                                monitor_url,
+                                data=monitor_data
+                            )
+
+                            self.assertEqual(response.status_code, 302)
+
+                            device_count = db.session.execute(
+                                text("""
+                                    SELECT COUNT(*)
+                                    FROM monitoring_device
+                                    WHERE device_uid = :uid
+                                """),
+                                {"uid": "LIFECYCLE-TEST-MONITOR"}
+                            ).scalar()
+
+                            self.assertEqual(device_count, 0)
+
+                            print("PASS: Monitor assignment to retired equipment rejected")
+
+                            monitor_data["equipment_id"] = str(new_id)
+                            monitor_data["property_id"] = "999999"
+
+                            response = client.post(
+                                monitor_url,
+                                data=monitor_data
+                            )
+
+                            self.assertEqual(response.status_code, 302)
+
+                            device_count = db.session.execute(
+                                text("""
+                                    SELECT COUNT(*)
+                                    FROM monitoring_device
+                                    WHERE device_uid = :uid
+                                """),
+                                {"uid": "LIFECYCLE-TEST-MONITOR"}
+                            ).scalar()
+
+                            self.assertEqual(device_count, 0)
+
+                            print("PASS: Invalid monitor property assignment rejected")
+
+
                         db.session.remove()
                         db.engine.dispose()
 

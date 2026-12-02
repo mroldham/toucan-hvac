@@ -2,9 +2,32 @@
 {% block content %}
 
 <div class="card no-print">
+    <form method="GET" style="margin:16px 0;">
+        <label for="equipment-status">Equipment Status</label>
+
+        <select name="status" id="equipment-status">
+            {% for value, label in [
+                ('active', 'Active Equipment'),
+                ('all', 'All Equipment'),
+                ('history', 'Equipment History'),
+                ('inactive', 'Inactive Equipment'),
+                ('retired', 'Retired Equipment'),
+                ('archived', 'Archived Equipment')
+            ] %}
+                <option value="{{ value }}"
+                    {% if selected_status == value %}selected{% endif %}>
+                    {{ label }}
+                </option>
+            {% endfor %}
+        </select>
+
+        <button type="submit" class="action-btn">
+            Apply Filter
+        </button>
+    </form>
+
   <h1>Equipment Report</h1>
   <button onclick="window.print()" class="action-btn gold">Print / Save as PDF</button>
-  <a class="action-btn gold" target="_blank" href="/reports/equipment/pdf">Open PDF View</a>
   <a class="action-btn" href="/reports">Back to Reports</a>
 </div>
 
@@ -16,6 +39,7 @@
       <th>Customer</th>
       <th>Property</th>
       <th>Unit</th>
+      <th>Status</th>
       <th>Heat Type</th>
       <th>Filter</th>
       <th>Furnace</th>
@@ -30,7 +54,12 @@
       {% set cust = customers.get(prop.customer_id) if prop else None %}
       <td>{% if cust %}{{ cust.first_name }} {{ cust.last_name }}{% endif %}</td>
       <td>{% if prop %}{{ prop.property_name }}<br>{{ prop.address }}{% endif %}</td>
-      <td>{{ eq.unit_name }}</td>
+      <td>
+        <a href="/equipment/{{ eq.id }}">
+            {{ eq.unit_name }}
+        </a>
+      </td>
+      <td>{{ equipment_statuses.get(eq.id, 'active')|title }}</td>
       <td>{{ eq.heat_type }}</td>
       <td>{{ eq.filter_size }}</td>
       <td>{{ eq.furnace_model if eq.furnace_model is defined else "" }}<br>{{ eq.furnace_serial if eq.furnace_serial is defined else "" }}</td>
@@ -39,7 +68,7 @@
       <td>{{ eq.air_handler_model if eq.air_handler_model is defined else "" }}<br>{{ eq.air_handler_serial if eq.air_handler_serial is defined else "" }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="9">No equipment found.</td></tr>
+    <tr><td colspan="10">No equipment found.</td></tr>
     {% endfor %}
   </table>
 </div>

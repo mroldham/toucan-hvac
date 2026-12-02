@@ -43,9 +43,11 @@
 <div class="card">
   <h2>System Information</h2>
 
-  <p><b>Name:</b> {{ unit.name or unit.equipment_type or "Equipment" }}</p>
+  <p><b>Name:</b> {{ unit.unit_name or "Equipment" }}</p>
   <p><b>Heat Type:</b> {{ unit.heat_type or "N/A" }}</p>
   <p><b>Filter Size:</b> {{ unit.filter_size or "N/A" }}</p>
+    <p><b>Refrigerant:</b> {{ unit.refrigerant_type or "N/A" }}</p>
+
 
   <hr>
 
@@ -63,8 +65,8 @@
   <p><b>Air Handler Model:</b> {{ unit.air_handler_model or "N/A" }}</p>
   <p><b>Air Handler Serial:</b> {{ unit.air_handler_serial or "N/A" }}</p>
 
-  <p><b>Evaporator Coil Model:</b> {{ unit.coil_model or unit.evaporator_coil_model or "N/A" }}</p>
-  <p><b>Evaporator Coil Serial:</b> {{ unit.coil_serial or unit.evaporator_coil_serial or "N/A" }}</p>
+  <p><b>Evaporator Coil Model:</b> {{ unit.evaporator_model or "N/A" }}</p>
+  <p><b>Evaporator Coil Serial:</b> {{ unit.evaporator_serial or "N/A" }}</p>
 </div>
 
 <div class="card">
@@ -92,5 +94,120 @@
     <button class="action-btn" type="submit">Save Warranty Info</button>
   </form>
 </div>
+
+
+{% if lifecycle_ready and lifecycle %}
+
+<div class="card">
+
+    <h2>Equipment Lifecycle</h2>
+
+    {% set colors = {
+        'active': '#168c65',
+        'inactive': '#c58a17',
+        'archived': '#697777',
+        'retired': '#526b83'
+    } %}
+
+    <p>
+        <strong>Status:</strong>
+
+        <span style="display:inline-block;padding:6px 14px;
+                     border-radius:20px;color:white;
+                     background:{{ colors.get(lifecycle.status, '#697777') }};">
+            {{ lifecycle.status|title }}
+        </span>
+    </p>
+
+    <p><strong>Installed:</strong>
+        {{ lifecycle.installed_on or "Not recorded" }}
+    </p>
+
+    {% if lifecycle.retired_on %}
+    <p><strong>Retired:</strong>
+        {{ lifecycle.retired_on }}
+    </p>
+    {% endif %}
+
+    {% if lifecycle.retirement_reason %}
+    <p><strong>Retirement reason:</strong>
+        {{ lifecycle.retirement_reason }}
+    </p>
+    {% endif %}
+
+    {% if lifecycle.replacement_equipment_id %}
+    <p>
+        <strong>Replacement system:</strong>
+
+        <a href="{{ url_for(
+            'equipment_detail',
+            equipment_id=lifecycle.replacement_equipment_id
+        ) }}">
+            Equipment #{{ lifecycle.replacement_equipment_id }}
+        </a>
+    </p>
+    {% endif %}
+
+    {% if user and user.role == 'admin' %}
+
+    <div style="display:flex;flex-wrap:wrap;
+                gap:12px;margin-top:18px;">
+
+        {% if lifecycle.status in ['active', 'inactive'] %}
+
+        <form method="POST"
+              action="{{ url_for(
+                  'archive_equipment_record',
+                  equipment_id=unit.id
+              ) }}"
+              onsubmit="return confirm('Archive this equipment and preserve its history?');">
+
+            <input type="hidden" name="csrf_token"
+                   value="{{ lifecycle_csrf }}">
+
+            <button class="action-btn" type="submit">
+                Archive Equipment
+            </button>
+
+        </form>
+
+        {% endif %}
+
+        {% if lifecycle.status == 'active' %}
+
+        <a class="action-btn gold"
+           href="{{ url_for(
+               'replace_equipment',
+               equipment_id=unit.id
+           ) }}">
+            Replace Equipment
+        </a>
+
+        {% elif lifecycle.status == 'archived' %}
+
+        <form method="POST"
+              action="{{ url_for(
+                  'restore_equipment_record',
+                  equipment_id=unit.id
+              ) }}">
+
+            <input type="hidden" name="csrf_token"
+                   value="{{ lifecycle_csrf }}">
+
+            <button class="action-btn" type="submit">
+                Restore Equipment
+            </button>
+
+        </form>
+
+        {% endif %}
+
+    </div>
+
+    {% endif %}
+
+</div>
+
+{% endif %}
 
 {% endblock %}

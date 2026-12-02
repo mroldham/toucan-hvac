@@ -834,6 +834,12 @@ def property_detail(property_id):
 
     photos = PropertyPhoto.query.filter_by(property_id=prop.id).order_by(PropertyPhoto.id.desc()).all()
 
+    from modules.equipment_manager.lifecycle import split_equipment
+
+    equipment, historical_equipment = split_equipment(
+        db, equipment
+    )
+
     return render_template(
         "property_detail.html",
         user=current_user(),
@@ -841,6 +847,7 @@ def property_detail(property_id):
         prop=prop,
         customer=customer,
         equipment=equipment,
+        historical_equipment=historical_equipment,
         equipment_list=equipment_list,
         photos=photos
     )
@@ -1011,13 +1018,53 @@ def create_equipment(property_id):
 @admin_required
 @login_required
 def equipment():
-    equipment_list = Equipment.query.order_by(Equipment.id.desc()).all()
+    from modules.equipment_manager.lifecycle import (
+        filter_equipment,
+        get_lifecycle_statuses,
+        equipment_status
+    )
+
+    selected_status = request.args.get("status", "active")
+
+    if selected_status not in {
+        "active", "all", "history",
+        "inactive", "retired", "archived"
+    }:
+        selected_status = "active"
+
+    equipment_list = Equipment.query.order_by(
+        Equipment.id.desc()
+    ).all()
+
+    equipment_list = filter_equipment(
+        db, equipment_list, selected_status
+    )
+
+    statuses = get_lifecycle_statuses(db)
+
     rows = []
+
     for item in equipment_list:
-        prop = Property.query.get(item.property_id)
-        customer = Customer.query.get(prop.customer_id) if prop else None
-        rows.append({"equipment": item, "property": prop, "customer": customer})
-    return render_template("equipment.html", user=current_user(), rows=rows)
+        prop = db.session.get(Property, item.property_id)
+
+        customer = (
+            db.session.get(Customer, prop.customer_id)
+            if prop else None
+        )
+
+        rows.append({
+            "equipment": item,
+            "property": prop,
+            "customer": customer,
+            "status": equipment_status(item, statuses)
+        })
+
+    return render_template(
+        "equipment.html",
+        user=current_user(),
+        rows=rows,
+        selected_status=selected_status
+    )
 
 
 def ensure_customer_filter_columns():
@@ -1201,43 +1248,184 @@ def delete_property(property_id):
     return redirect(url_for("properties"))
 
 
-# ===== EQUIPMENT DELETE =====
+
+# ===== EQUIPMENT LIFECYCLE =====
+
+from modules.equipment_manager.lifecycle import (
+    lifecycle_available,
+    get_lifecycle,
+    archive_equipment,
+    restore_equipment
+)
+
+from modules.equipment_manager.replacement import (
+    replace_system,
+    EQUIPMENT_FIELDS
+)
+
+from modules.photo_manager.editing import (
+    csrf_token as equipment_csrf_token,
+    valid_csrf as valid_equipment_csrf
+)
+
+
 @app.route("/equipment/<int:equipment_id>/delete")
 @login_required
+@admin_required
 def delete_equipment(equipment_id):
-    eq = Equipment.query.get_or_404(equipment_id)
-    db.session.delete(eq)
-    db.session.commit()
-    flash("Equipment deleted.")
-    return redirect(url_for("equipment"))
+    flash("Permanent equipment deletion is disabled. Use Archive Equipment.")
+    return redirect(url_for(
+        "equipment_detail", equipment_id=equipment_id
+    ))
 
 
-# ===== EQUIPMENT REPLACE =====
-@app.route("/equipment/<int:equipment_id>/replace", methods=["POST"])
+@app.route("/equipment/<int:equipment_id>/archive", methods=["POST"])
 @login_required
+@admin_required
+def archive_equipment_record(equipment_id):
+    from flask import abort
+
+    Equipment.query.get_or_404(equipment_id)
+
+    if not valid_equipment_csrf(request.form.get("csrf_token")):
+        abort(403)
+
+    if not lifecycle_available(db):
+        abort(503)
+
+    try:
+        archive_equipment(db, equipment_id, current_user().id)
+        flash("Equipment archived. Historical information preserved.")
+    except (ValueError, LookupError) as error:
+        flash(str(error))
+
+    return redirect(url_for(
+        "equipment_detail", equipment_id=equipment_id
+    ))
+
+
+@app.route("/equipment/<int:equipment_id>/restore", methods=["POST"])
+@login_required
+@admin_required
+def restore_equipment_record(equipment_id):
+    from flask import abort
+
+    Equipment.query.get_or_404(equipment_id)
+
+    if not valid_equipment_csrf(request.form.get("csrf_token")):
+        abort(403)
+
+    if not lifecycle_available(db):
+        abort(503)
+
+    try:
+        restore_equipment(db, equipment_id, current_user().id)
+        flash("Equipment restored to active status.")
+    except (ValueError, LookupError) as error:
+        flash(str(error))
+
+    return redirect(url_for(
+        "equipment_detail", equipment_id=equipment_id
+    ))
+
+
+@app.route(
+    "/equipment/<int:equipment_id>/replace",
+    methods=["GET", "POST"]
+)
+@login_required
+@admin_required
 def replace_equipment(equipment_id):
+    from flask import abort
+    from datetime import date
+    from sqlalchemy.exc import SQLAlchemyError
+
     eq = Equipment.query.get_or_404(equipment_id)
 
-    # mark old equipment as inactive
-    if hasattr(eq, "active"):
-        eq.active = False
+    if not lifecycle_available(db):
+        abort(503)
 
-    # create new equipment
-    new_eq = Equipment(
-        property_id=eq.property_id,
-        equipment_type=request.form.get("equipment_type"),
-        model=request.form.get("model"),
-        serial=request.form.get("serial"),
-        notes="Replaced old unit ID " + str(eq.id)
+    lifecycle = get_lifecycle(db, equipment_id)
+
+    if lifecycle["status"] != "active":
+        flash("Only active equipment can be replaced.")
+        return redirect(url_for(
+            "equipment_detail", equipment_id=equipment_id
+        ))
+
+    if request.method == "POST":
+
+        if not valid_equipment_csrf(request.form.get("csrf_token")):
+            abort(403)
+
+        if request.form.get("confirmed") != "yes":
+            flash("Please confirm the equipment replacement.")
+        else:
+            try:
+                values = {
+                    field: request.form.get(field, "").strip()
+                    for field in EQUIPMENT_FIELDS
+                }
+
+                for field, value in values.items():
+                    if field != "notes" and len(value) > 120:
+                        raise ValueError("Equipment field too long.")
+
+                    if field in (
+                        "heat_type", "filter_size", "refrigerant_type"
+                    ) and len(value) > 50:
+                        raise ValueError("Equipment field too long.")
+
+                installed = date.fromisoformat(
+                    request.form.get("installed_on", "")
+                )
+
+                retired = date.fromisoformat(
+                    request.form.get("retired_on", "")
+                )
+
+                reason = request.form.get(
+                    "retirement_reason", ""
+                ).strip()
+
+                if not reason:
+                    raise ValueError("Replacement reason is required.")
+
+                new_id = replace_system(
+                    db,
+                    equipment_id,
+                    values,
+                    current_user().id,
+                    installed_on=installed,
+                    retired_on=retired,
+                    reason=reason
+                )
+
+                flash(
+                    "Replacement created. "
+                    "Original equipment history preserved."
+                )
+
+                return redirect(url_for(
+                    "equipment_detail", equipment_id=new_id
+                ))
+
+            except (ValueError, LookupError) as error:
+                flash(str(error))
+
+            except SQLAlchemyError:
+                db.session.rollback()
+                app.logger.exception("Equipment replacement failed")
+                flash("Replacement unsuccessful. No changes saved.")
+
+    return render_template(
+        "equipment_replace.html",
+        unit=eq,
+        fields=EQUIPMENT_FIELDS,
+        csrf=equipment_csrf_token(),
+        user=current_user(),
+        today=date.today().isoformat()
     )
-
-    db.session.add(new_eq)
-    db.session.commit()
-
-    flash("Equipment replaced successfully.")
-    return redirect(url_for("property_detail", property_id=eq.property_id))
-
-
 
 
 # ===== CLEAN EQUIPMENT UI ROUTES =====
@@ -1304,25 +1492,14 @@ def ui_edit_equipment(equipment_id):
     return render_template("ui_equipment_form.html", property=property, equipment=equipment, title="Edit Equipment")
 
 
+
 @app.route("/ui/equipment/<int:equipment_id>/archive")
 @login_required
+@admin_required
 def ui_archive_equipment(equipment_id):
-    equipment = Equipment.query.get_or_404(equipment_id)
-
-    if hasattr(equipment, "active"):
-        equipment.active = False
-    elif hasattr(equipment, "notes"):
-        old_notes = equipment.notes or ""
-        if "[ARCHIVED]" not in old_notes:
-            equipment.notes = "[ARCHIVED] " + old_notes
-
-    db.session.commit()
-    flash("Equipment archived.")
-    return redirect(url_for("property_detail", property_id=equipment.property_id))
-
-
-
-
+    return redirect(url_for(
+        "equipment_detail", equipment_id=equipment_id
+    ))
 
 
 @app.route("/service-jobs/new", methods=["GET", "POST"])
@@ -1617,10 +1794,21 @@ def equipment_detail(equipment_id):
     unit = Equipment.query.get_or_404(equipment_id)
     prop = Property.query.get(unit.property_id) if unit.property_id else None
     customer = Customer.query.get(prop.customer_id) if prop and prop.customer_id else None
+    lifecycle_ready = lifecycle_available(db)
+
+    lifecycle = (
+        get_lifecycle(db, equipment_id)
+        if lifecycle_ready else None
+    )
+
     return render_template(
         "equipment_detail.html",
         unit=unit,
         equipment=unit,
+        lifecycle=lifecycle,
+        lifecycle_ready=lifecycle_ready,
+        lifecycle_csrf=equipment_csrf_token(),
+
         property=prop,
         prop=prop,
         customer=customer,
@@ -2164,10 +2352,35 @@ def report_customers():
 @login_required
 @admin_required
 def report_equipment():
+    from modules.equipment_manager.lifecycle import (
+        filter_equipment, get_lifecycle_statuses, equipment_status
+    )
+
+    selected_status = request.args.get("status", "active")
+
+    if selected_status not in {
+        "active", "all", "history",
+        "inactive", "archived", "retired"
+    }:
+        selected_status = "active"
+
     equipment = Equipment.query.order_by(Equipment.id.desc()).all()
+
+    equipment = filter_equipment(
+        db, equipment, selected_status
+    )
+
+    statuses = get_lifecycle_statuses(db)
+
+    equipment_statuses = {
+        unit.id: equipment_status(unit, statuses)
+        for unit in equipment
+    }
     properties = {p.id: p for p in Property.query.all()}
     customers = {c.id: c for c in Customer.query.all()}
-    return render_template("report_equipment.html", equipment=equipment, properties=properties, customers=customers, user=current_user())
+    return render_template("report_equipment.html", equipment=equipment,
+        selected_status=selected_status,
+        equipment_statuses=equipment_statuses, properties=properties, customers=customers, user=current_user())
 
 
 @app.route("/reports/invoices")
@@ -2194,7 +2407,13 @@ def report_filter_reminders():
 @login_required
 @admin_required
 def report_filters():
-    equipment = Equipment.query.order_by(Equipment.filter_size.asc()).all()
+    from modules.equipment_manager.lifecycle import filter_equipment
+
+    equipment = Equipment.query.order_by(
+        Equipment.filter_size.asc()
+    ).all()
+
+    equipment = filter_equipment(db, equipment, "active")
     properties = {p.id: p for p in Property.query.all()}
     customers = {c.id: c for c in Customer.query.all()}
     return render_template("report_filters.html", equipment=equipment, properties=properties, customers=customers, user=current_user())
@@ -4519,47 +4738,15 @@ def toucan_health_score(latest, is_online=True, alert_count=0):
 
 
 
-@app.route("/monitoring/platform/install", methods=["GET", "POST"])
+
+@app.route("/monitoring/platform/install")
+@login_required
+@admin_required
 def toucan_monitor_install():
-    ensure_monitor_amp_columns()
-
-    if request.method == "POST":
-        device_uid = request.form.get("device_uid")
-        device_name = request.form.get("device_name") or "Toucan Monitor"
-        property_id = request.form.get("property_id") or None
-        equipment_id = request.form.get("equipment_id") or None
-        notes = request.form.get("notes")
-
-        device = MonitoringDevice.query.filter_by(device_uid=device_uid).first()
-
-        if not device:
-            device = MonitoringDevice(
-                device_uid=device_uid,
-                device_name=device_name
-            )
-            db.session.add(device)
-
-        device.device_name = device_name
-        device.property_id = int(property_id) if property_id else None
-        device.equipment_id = int(equipment_id) if equipment_id else None
-        device.notes = notes
-
-        db.session.commit()
-
-        return redirect(f"/monitoring/platform/device/{device.device_uid}")
-
-    properties = Property.query.order_by(Property.property_name.asc()).all()
-    equipment = Equipment.query.order_by(Equipment.id.desc()).all()
-    devices = MonitoringDevice.query.order_by(MonitoringDevice.id.desc()).all()
-
-    return render_template(
-        "toucan_monitor_install.html",
-        properties=properties,
-        equipment=equipment,
-        devices=devices
-    )
-
-
+    return redirect(url_for(
+        "monitoring_install_wizard",
+        uid=request.args.get("uid", "")
+    ))
 
 
 def ensure_monitor_baseline_table():
@@ -4761,10 +4948,23 @@ if __name__ == "__main__":
     app.run(host="0.0.0.0", port=port, debug=True)
 
 
-@app.route("/monitoring/platform/install", methods=["GET","POST"])
+@app.route("/monitoring/platform/install/wizard", methods=["GET","POST"])
+@login_required
+@admin_required
 def monitoring_install_wizard():
+    from flask import abort
+    from modules.equipment_manager.lifecycle import (
+        filter_equipment,
+        get_lifecycle_statuses,
+        equipment_status
+    )
+
 
     if request.method == "POST":
+        if not valid_equipment_csrf(request.form.get("csrf_token")):
+            abort(403)
+
+
 
         property_id = request.form.get("property_id")
         equipment_id = request.form.get("equipment_id")
@@ -4776,7 +4976,52 @@ def monitoring_install_wizard():
             flash("Device UID required.")
             return redirect("/monitoring/platform/install")
 
+        try:
+            property_id = int(property_id) if property_id else None
+            equipment_id = int(equipment_id) if equipment_id else None
+        except (ValueError, TypeError):
+            flash("Invalid property or equipment selection.")
+            return redirect("/monitoring/platform/install")
+
+        if property_id:
+            prop = db.session.get(Property, property_id)
+
+            if prop is None or prop.archived:
+                flash("Select an active property.")
+                return redirect("/monitoring/platform/install")
+
+        if equipment_id:
+            unit = db.session.get(Equipment, equipment_id)
+
+            if unit is None:
+                flash("Equipment not found.")
+                return redirect("/monitoring/platform/install")
+
+            statuses = get_lifecycle_statuses(db)
+
+            if equipment_status(unit, statuses) != "active":
+                flash("Only active equipment can receive a new monitor.")
+                return redirect("/monitoring/platform/install")
+
+            if property_id != unit.property_id:
+                flash("Equipment does not belong to the selected property.")
+                return redirect("/monitoring/platform/install")
+
         device = MonitoringDevice.query.filter_by(device_uid=device_uid).first()
+
+        if device and (
+            device.equipment_id is not None
+            or device.property_id is not None
+        ):
+            if (
+                device.equipment_id != equipment_id
+                or device.property_id != property_id
+            ):
+                flash(
+                    "This monitor is already assigned. "
+                    "Existing monitoring history must be preserved."
+                )
+                return redirect("/monitoring/platform/install")
 
         if not device:
             device = MonitoringDevice(
@@ -4789,6 +5034,12 @@ def monitoring_install_wizard():
         device.property_id = int(property_id) if property_id else None
         device.equipment_id = int(equipment_id) if equipment_id else None
 
+        # Preserve existing notes unless new notes are supplied.
+        notes = request.form.get("notes", "").strip()
+
+        if notes:
+            device.notes = notes
+
         db.session.commit()
 
         flash("Monitor linked successfully.")
@@ -4797,11 +5048,27 @@ def monitoring_install_wizard():
     customers = Customer.query.order_by(Customer.last_name.asc()).all()
     properties = Property.query.order_by(Property.property_name.asc()).all()
     equipment = Equipment.query.order_by(Equipment.id.desc()).all()
+
+    equipment = filter_equipment(db, equipment, "active")
+
+    properties = [
+        prop for prop in properties
+        if not prop.archived
+    ]
+
+    allowed_property_ids = {prop.id for prop in properties}
+
+    equipment = [
+        unit for unit in equipment
+        if unit.property_id in allowed_property_ids
+    ]
+
     devices = MonitoringDevice.query.order_by(MonitoringDevice.id.desc()).all()
     unassigned_devices = [d for d in devices if not d.property_id and not d.equipment_id]
 
     return render_template(
         "monitor_install_wizard.html",
+        csrf=equipment_csrf_token(),
         customers=customers,
         properties=properties,
         equipment=equipment,

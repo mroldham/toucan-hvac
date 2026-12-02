@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="card">
+    <h1>Replace Equipment</h1>
+
+    <p>
+        You are replacing:
+        <strong>{{ unit.unit_name }}</strong>
+    </p>
+
+    <p>Existing equipment ID: {{ unit.id }}</p>
+    <p>Existing model: {{ unit.model_number or "Not recorded" }}</p>
+    <p>Existing serial: {{ unit.serial_number or "Not recorded" }}</p>
+
+    <div style="background:#fff4da;border:1px solid #efa52a;
+                border-radius:12px;padding:16px;margin:16px 0;">
+        <strong>Historical information will be preserved.</strong>
+
+        <p>The existing system will be retired, not deleted.
+        Its specifications, notes and photograph associations
+        will remain attached to its original equipment record.</p>
+    </div>
+</div>
+
+<form method="POST"
+      action="{{ url_for('replace_equipment', equipment_id=unit.id) }}">
+
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+
+    <div class="card">
+        <h2>Replacement System Information</h2>
+
+        <div class="form-grid">
+
+            <label>Equipment Name</label>
+            <input name="unit_name"
+                   value="{{ request.form.get('unit_name', unit.unit_name) }}"
+                   maxlength="120" required>
+
+            <label>Heat Type</label>
+            <select name="heat_type">
+                <option value="">Select heat type</option>
+                {% for value in ['Gas', 'Electric', 'Heat Pump'] %}
+                <option value="{{ value }}"
+                    {% if request.form.get('heat_type') == value %}selected{% endif %}>
+                    {{ value }}
+                </option>
+                {% endfor %}
+            </select>
+
+            <label>Filter Size</label>
+            <input name="filter_size" maxlength="50"
+                   value="{{ request.form.get('filter_size', '') }}">
+
+            <label>Refrigerant Type</label>
+            <select name="refrigerant_type">
+                <option value="">Select refrigerant</option>
+                {% for value in ['R-22', 'R-410A', 'R-32', 'R-454B', 'Other'] %}
+                <option value="{{ value }}"
+                    {% if request.form.get('refrigerant_type') == value %}selected{% endif %}>
+                    {{ value }}
+                </option>
+                {% endfor %}
+            </select>
+
+            {% for field in fields %}
+                {% if field not in [
+                    'unit_name', 'heat_type', 'filter_size',
+                    'refrigerant_type', 'notes'
+                ] %}
+
+                <label>{{ field.replace('_', ' ')|title }}</label>
+
+                <input name="{{ field }}" maxlength="120"
+                       value="{{ request.form.get(field, '') }}">
+
+                {% endif %}
+            {% endfor %}
+
+            <label>New Equipment Notes</label>
+            <textarea name="notes" rows="4">{{ request.form.get('notes', '') }}</textarea>
+
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Installation and Retirement</h2>
+
+        <div class="form-grid">
+
+            <label>New Equipment Installation Date</label>
+
+            <input type="date" name="installed_on"
+                   value="{{ request.form.get('installed_on', today) }}"
+                   required>
+
+            <label>Old Equipment Retirement Date</label>
+
+            <input type="date" name="retired_on"
+                   value="{{ request.form.get('retired_on', today) }}"
+                   required>
+
+            <label>Reason for Replacement</label>
+
+            <textarea name="retirement_reason"
+                      maxlength="255" rows="3"
+                      required>{{ request.form.get('retirement_reason', '') }}</textarea>
+
+        </div>
+
+        <label style="display:flex;align-items:center;
+                      gap:12px;margin:20px 0;">
+
+            <input type="checkbox"
+                   name="confirmed"
+                   value="yes"
+                   required>
+
+            I confirm that the existing equipment is being
+            replaced and its historical record will be retained.
+
+        </label>
+
+        <button class="action-btn gold" type="submit">
+            Confirm Equipment Replacement
+        </button>
+
+        <a class="action-btn"
+           href="{{ url_for('equipment_detail', equipment_id=unit.id) }}">
+            Cancel
+        </a>
+
+    </div>
+
+</form>
+
+{% endblock %}

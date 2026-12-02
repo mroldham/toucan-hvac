@@ -98,7 +98,7 @@
 
 <div class="card">
 
-  <h2>Equipment at this Property</h2>
+  <h2>Active Equipment at this Property</h2>
 
   <p>
     Units, filter sizes, model numbers,
@@ -184,7 +184,7 @@
 
     <div class="equipment-card">
 
-      <h3>No equipment added yet.</h3>
+      <h3>No active equipment at this property.</h3>
 
       <p>
         Add the units for this property so service
@@ -199,5 +199,82 @@
   </div>
 
 </div>
+
+
+{% if historical_equipment %}
+
+<div class="card">
+
+    <h2>Equipment History</h2>
+
+    <p>
+        Previous and inactive HVAC systems.
+        Original specifications, notes and photograph
+        associations are retained.
+    </p>
+
+    <div class="equipment-grid">
+
+        {% for record in historical_equipment %}
+
+        {% set unit = record.unit %}
+
+        <div class="equipment-card"
+             style="border-left:5px solid #829596;">
+
+            <div class="equipment-top">
+
+                <h3>{{ unit.unit_name or "Equipment" }}</h3>
+
+                <span class="badge"
+                      style="background:#657b7d;color:white;">
+                    {{ record.status|title }}
+                </span>
+
+            </div>
+
+            <div class="equipment-body">
+
+                <p><b>Equipment ID:</b> {{ unit.id }}</p>
+
+                <p><b>Heat Type:</b>
+                    {{ unit.heat_type or "Not recorded" }}
+                </p>
+
+                <p><b>Refrigerant:</b>
+                    {{ unit.refrigerant_type or "Not recorded" }}
+                </p>
+
+                <p><b>Model:</b>
+                    {{ unit.model_number or unit.condenser_model or "Not recorded" }}
+                </p>
+
+                <p><b>Serial:</b>
+                    {{ unit.serial_number or unit.condenser_serial or "Not recorded" }}
+                </p>
+
+            </div>
+
+            <div class="equipment-actions">
+
+                <a class="action-btn"
+                   href="{{ url_for(
+                       'equipment_detail',
+                       equipment_id=unit.id
+                   ) }}">
+                    View Equipment History
+                </a>
+
+            </div>
+
+        </div>
+
+        {% endfor %}
+
+    </div>
+
+</div>
+
+{% endif %}
 
 {% endblock %}

@@ -1,67 +1,153 @@
 {% extends "base.html" %}
+
 {% block content %}
 
 <div class="card">
-  <h1>Equipment</h1>
-  <p>Full equipment list by customer and property.</p>
 
-  <table>
-    <tr>
-      <th>Customer</th>
-      <th>Property</th>
-      <th>Unit</th>
-      <th>Heat Type</th>
-      <th>Filter</th>
-      <th>Furnace Model</th>
-      <th>Furnace Serial</th>
-      <th>Evap Coil Model</th>
-      <th>Evap Coil Serial</th>
-      <th>Condenser Model</th>
-      <th>Condenser Serial</th>
-      <th>Air Handler Model</th>
-      <th>Air Handler Serial</th>
-      <th>Notes</th>
-    </tr>
+    <h1>Equipment Directory</h1>
 
-    {% for eq in equipment %}
-    <tr>
-      <td>
-        {% if eq.property and eq.property.customer %}
-          {{ eq.property.customer.first_name }} {{ eq.property.customer.last_name }}
-        {% endif %}
-      </td>
+    <p>Manage active HVAC systems and historical equipment records.</p>
 
-      <td>
-        {% if eq.property %}
-          {{ eq.property.property_name }}<br>
-          <small>{{ eq.property.address }}</small>
-        {% endif %}
-      </td>
+    <form method="GET" style="margin:16px 0;">
 
-      <td>{{ eq.unit_name }}</td>
-      <td>{{ eq.heat_type }}</td>
-      <td>{{ eq.filter_size }}</td>
+        <label for="equipment-status">Equipment Status</label>
 
-      <td>{{ eq.furnace_model if eq.furnace_model is defined else "" }}</td>
-      <td>{{ eq.furnace_serial if eq.furnace_serial is defined else "" }}</td>
+        <select name="status" id="equipment-status">
 
-      <td>{{ eq.evaporator_model if eq.evaporator_model is defined else "" }}</td>
-      <td>{{ eq.evaporator_serial if eq.evaporator_serial is defined else "" }}</td>
+            {% for value, label in [
+                ('active', 'Active Equipment'),
+                ('all', 'All Equipment'),
+                ('history', 'Equipment History'),
+                ('inactive', 'Inactive Equipment'),
+                ('retired', 'Retired Equipment'),
+                ('archived', 'Archived Equipment')
+            ] %}
 
-      <td>{{ eq.condenser_model if eq.condenser_model is defined else eq.model_number }}</td>
-      <td>{{ eq.condenser_serial if eq.condenser_serial is defined else eq.serial_number }}</td>
+            <option value="{{ value }}"
+                {% if selected_status == value %}selected{% endif %}>
+                {{ label }}
+            </option>
 
-      <td>{{ eq.air_handler_model if eq.air_handler_model is defined else "" }}</td>
-      <td>{{ eq.air_handler_serial if eq.air_handler_serial is defined else "" }}</td>
+            {% endfor %}
 
-      <td>{{ eq.notes }}</td>
-    </tr>
-    {% else %}
-    <tr>
-      <td colspan="14">No equipment yet.</td>
-    </tr>
-    {% endfor %}
-  </table>
+        </select>
+
+        <button type="submit" class="action-btn">
+            Apply Filter
+        </button>
+
+    </form>
+
+    <p><strong>{{ rows|length }} equipment records found.</strong></p>
+
+</div>
+
+<div class="card" style="overflow-x:auto;">
+
+    <table>
+
+        <thead>
+            <tr>
+                <th>Customer</th>
+                <th>Property</th>
+                <th>Equipment</th>
+                <th>Status</th>
+                <th>Heat Type</th>
+                <th>Refrigerant</th>
+                <th>Filter Size</th>
+                <th>Model</th>
+                <th>Serial</th>
+                <th>Furnace</th>
+                <th>Evaporator</th>
+                <th>Condenser</th>
+                <th>Air Handler</th>
+                <th>Notes</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+        {% for row in rows %}
+
+        {% set eq = row.equipment %}
+
+        <tr>
+
+            <td>
+                {% if row.customer %}
+                    {{ row.customer.first_name }}
+                    {{ row.customer.last_name }}
+                {% endif %}
+            </td>
+
+            <td>
+                {% if row.property %}
+                    {{ row.property.property_name }}
+                    <br>
+                    <small>{{ row.property.address }}</small>
+                {% endif %}
+            </td>
+
+            <td><strong>{{ eq.unit_name }}</strong></td>
+
+            <td>
+                <span class="badge"
+                      style="background:{{ '#168c65' if row.status == 'active' else '#657b7d' }};
+                             color:white;">
+                    {{ row.status|title }}
+                </span>
+            </td>
+
+            <td>{{ eq.heat_type or '—' }}</td>
+            <td>{{ eq.refrigerant_type or '—' }}</td>
+            <td>{{ eq.filter_size or '—' }}</td>
+            <td>{{ eq.model_number or '—' }}</td>
+            <td>{{ eq.serial_number or '—' }}</td>
+
+            <td>
+                {{ eq.furnace_model or '—' }}<br>
+                {{ eq.furnace_serial or '' }}
+            </td>
+
+            <td>
+                {{ eq.evaporator_model or '—' }}<br>
+                {{ eq.evaporator_serial or '' }}
+            </td>
+
+            <td>
+                {{ eq.condenser_model or '—' }}<br>
+                {{ eq.condenser_serial or '' }}
+            </td>
+
+            <td>
+                {{ eq.air_handler_model or '—' }}<br>
+                {{ eq.air_handler_serial or '' }}
+            </td>
+
+            <td>{{ eq.notes or '' }}</td>
+
+            <td>
+                <a class="action-btn"
+                   href="{{ url_for('equipment_detail', equipment_id=eq.id) }}">
+                    View
+                </a>
+            </td>
+
+        </tr>
+
+        {% else %}
+
+        <tr>
+            <td colspan="15">No matching equipment found.</td>
+        </tr>
+
+        {% endfor %}
+
+        </tbody>
+
+    </table>
+
 </div>
 
 {% endblock %}
