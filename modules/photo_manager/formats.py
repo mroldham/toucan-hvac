@@ -55,7 +55,9 @@ def save_photo(file_storage, prefix, upload_folder, gps_reader):
                 }
 
                 if detected_format not in canonical_extensions:
-                    raise ValueError("Unsupported image contents")
+                    raise ValueError(
+                        f"Unsupported image contents: detected format={image.format!r}"
+                    )
 
                 if detected_format != SUPPORTED_FORMATS[extension]:
                     extension = canonical_extensions[detected_format]
