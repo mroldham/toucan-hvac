@@ -525,6 +525,127 @@ class PhotoStorageTests(unittest.TestCase):
                                 f"PASS: {category} photograph retrieval"
                             )
 
+                        from modules.photo_manager.search import search_photos
+
+                        def search(**filters):
+                            return search_photos(
+                                db,
+                                app.config["UPLOAD_FOLDER"],
+                                filters
+                            )
+
+                        photos_found = search(q="Test Customer")
+                        self.assertTrue(photos_found)
+
+                        self.assertTrue(all(
+                            p["customer_id"] == customer.id
+                            for p in photos_found
+                        ))
+
+                        print("PASS: Photo Manager customer search")
+
+                        matches = search(
+                            location="Test Address",
+                            category="property_photo"
+                        )
+
+                        self.assertTrue(matches)
+                        self.assertTrue(all(
+                            p["property_id"] == prop.id
+                            for p in matches
+                        ))
+
+                        print("PASS: Photo Manager location search")
+
+                        matches = search(q="HEIC integration test")
+                        self.assertEqual(len(matches), 2)
+
+                        print("PASS: Photo Manager caption search")
+
+                        missing = search(availability="missing")
+                        self.assertEqual(len(missing), 1)
+                        self.assertEqual(
+                            missing[0]["filename"], "missing.jpg"
+                        )
+
+                        print("PASS: Photo Manager missing photo filter")
+
+                        available = search(availability="available")
+                        self.assertTrue(available)
+                        self.assertTrue(all(
+                            p["available"] for p in available
+                        ))
+
+                        print("PASS: Photo Manager available photo filter")
+
+                        from datetime import datetime
+
+                        today = datetime.utcnow().date().isoformat()
+
+                        matches = search(
+                            date_type="uploaded",
+                            date_from=today,
+                            date_to=today
+                        )
+
+                        self.assertTrue(matches)
+
+                        print("PASS: Photo Manager upload date search")
+
+                        from PIL import Image
+                        dated_image = uploads / "dated_test.jpg"
+                        image = Image.new("RGB", (100, 100), "blue")
+                        exif = image.getexif()
+                        exif[36867] = "2020:05:15 10:30:00"
+                        image.save(dated_image, exif=exif.tobytes())
+
+                        db.session.add(PropertyPhoto(
+                            property_id=prop.id,
+                            filename=dated_image.name,
+                            caption="Capture date test"
+                        ))
+                        db.session.commit()
+
+                        matches = search(
+                            date_type="taken",
+                            date_from="2020-05-15",
+                            date_to="2020-05-15"
+                        )
+
+                        self.assertEqual(len(matches), 1)
+                        self.assertEqual(
+                            matches[0]["filename"],
+                            dated_image.name
+                        )
+
+                        print("PASS: Photo Manager original capture date search")
+
+                        with app.test_client() as client:
+                            response = client.get("/admin/photos/")
+                            self.assertEqual(response.status_code, 302)
+
+                            print("PASS: Anonymous gallery access blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = technician.id
+
+                            response = client.get("/admin/photos/")
+                            self.assertIn(response.status_code, [302, 403])
+
+                            print("PASS: Technician gallery access blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = user_id
+
+                            response = client.get("/admin/photos/")
+                            self.assertEqual(response.status_code, 200)
+                            self.assertIn(
+                                b"Toucan Photo Manager",
+                                response.data
+                            )
+
+                            print("PASS: Administrator gallery rendering")
+
                         db.session.remove()
                         db.engine.dispose()
 

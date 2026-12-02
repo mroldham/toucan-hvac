@@ -4725,6 +4725,19 @@ app.register_blueprint(
     )
 )
 
+
+# Toucan Photo Manager
+from modules.photo_manager.routes import create_photo_blueprint
+
+app.register_blueprint(
+    create_photo_blueprint(
+        db,
+        login_required,
+        admin_required,
+        current_user
+    )
+)
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5001))
     app.run(host="0.0.0.0", port=port, debug=True)

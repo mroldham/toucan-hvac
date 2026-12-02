@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+.pm-filters {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+    gap:14px;
+    margin:20px 0;
+}
+.pm-grid {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));
+    gap:16px;
+}
+.pm-card {
+    border:1px solid #d5e9e7;
+    border-radius:16px;
+    background:#f8ffff;
+    padding:14px;
+    overflow-wrap:anywhere;
+    min-width:0;
+}
+.pm-card img {
+    width:100%;
+    aspect-ratio:4/3;
+    object-fit:cover;
+    border-radius:12px;
+}
+.pm-missing {
+    aspect-ratio:4/3;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:#edf4f3;
+    border:1px dashed #a8c4c2;
+    border-radius:12px;
+    color:#8a641d;
+}
+.pm-actions {
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    margin-top:12px;
+}
+.pm-caption {
+    color:#56706e;
+    font-size:14px;
+}
+</style>
+
+<div class="card">
+    <h1>Toucan Photo Manager</h1>
+    <p>Search your uploaded customer and property photographs.</p>
+
+    <form method="GET"
+          action="{{ url_for('photo_manager.gallery') }}">
+
+        <div class="pm-filters">
+
+            <div>
+                <label>Search photographs</label>
+                <input name="q"
+                       value="{{ filters.q }}"
+                       placeholder="Customer, caption, filename">
+            </div>
+
+            <div>
+                <label>Property location</label>
+                <input name="location"
+                       value="{{ filters.location }}"
+                       placeholder="Street, city or ZIP code">
+            </div>
+
+            <div>
+                <label>Photograph category</label>
+                <select name="category">
+                    {% for value,label in [
+                        ('all','All photographs'),
+                        ('customer_photo','Customer'),
+                        ('property_photo','Property')
+                    ] %}
+                    <option value="{{ value }}"
+                        {% if filters.category == value %}
+                        selected{% endif %}>
+                        {{ label }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label>Availability</label>
+                <select name="availability">
+                    {% for value,label in [
+                        ('all','All photographs'),
+                        ('available','Available'),
+                        ('missing','Missing')
+                    ] %}
+                    <option value="{{ value }}"
+                        {% if filters.availability == value %}
+                        selected{% endif %}>
+                        {{ label }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label>Date type</label>
+                <select name="date_type">
+                    <option value="taken"
+                        {% if filters.date_type == 'taken' %}
+                        selected{% endif %}>
+                        Date taken
+                    </option>
+                    <option value="uploaded"
+                        {% if filters.date_type == 'uploaded' %}
+                        selected{% endif %}>
+                        Date uploaded
+                    </option>
+                </select>
+            </div>
+
+            <div>
+                <label>From date</label>
+                <input type="date" name="date_from"
+                       value="{{ filters.date_from }}">
+            </div>
+
+            <div>
+                <label>To date</label>
+                <input type="date" name="date_to"
+                       value="{{ filters.date_to }}">
+            </div>
+
+        </div>
+
+        <button type="submit" class="action-btn">
+            Search Photos
+        </button>
+
+        <a class="action-btn gold"
+           href="{{ url_for('photo_manager.gallery') }}">
+            Clear Filters
+        </a>
+
+    </form>
+</div>
+
+<div class="card">
+    <h2>{{ total }} photographs found</h2>
+
+    <p>Page {{ page }} of {{ pages }}</p>
+
+    <div class="pm-grid">
+
+        {% for photo in photos %}
+
+        <div class="pm-card">
+
+            {% if photo.available %}
+            <a href="{{ url_for('uploaded_photo',filename=photo.filename) }}"
+               target="_blank" rel="noopener">
+
+                <img loading="lazy"
+                     src="{{ url_for('uploaded_photo',filename=photo.filename) }}"
+                     alt="Customer photograph"
+                     onerror="this.style.display='none'; this.parentElement.nextElementSibling.hidden=false; this.parentElement.nextElementSibling.style.display='flex';">
+            </a>
+
+            <div class="pm-missing" hidden
+                 style="display:none;"
+                 id="missing-{{ photo.category }}-{{ photo.id }}">
+                Photograph could not be displayed
+            </div>
+
+            {% else %}
+            <div class="pm-missing">
+                Photo unavailable
+            </div>
+            {% endif %}
+
+            <h3>{{ photo.caption or 'Photograph' }}</h3>
+
+            <p><b>{{ photo.customer_name }}</b></p>
+
+            {% if photo.property_name %}
+            <p>{{ photo.property_name }}</p>
+            {% endif %}
+
+            <p class="pm-caption">
+                Location: {{ photo.address or 'Not recorded' }}
+            </p>
+
+            <p class="pm-caption">
+                Date taken:
+                {{ photo.date_taken or 'Not recorded' }}
+            </p>
+
+            <p class="pm-caption">
+                Uploaded:
+                {{ photo.uploaded_date or 'Not recorded' }}
+            </p>
+
+            {% if photo.latitude is not none
+                  and photo.longitude is not none %}
+
+            <p class="pm-caption">
+                GPS: {{ "%.5f"|format(photo.latitude) }},
+                {{ "%.5f"|format(photo.longitude) }}
+            </p>
+
+            <a href="https://www.google.com/maps/search/?api=1&query={{ photo.latitude }},{{ photo.longitude }}"
+               target="_blank" rel="noopener">
+                View Photo Location
+            </a>
+
+            {% endif %}
+
+            <div class="pm-actions">
+
+                <a class="action-btn"
+                   href="/customers/{{ photo.customer_id }}">
+                    Customer
+                </a>
+
+                {% if photo.property_id %}
+                <a class="action-btn"
+                   href="/properties/{{ photo.property_id }}">
+                    Property
+                </a>
+                {% endif %}
+
+            </div>
+
+        </div>
+
+        {% else %}
+        <p>No photographs match your search.</p>
+        {% endfor %}
+
+    </div>
+
+    <div class="pm-actions" style="margin-top:20px;">
+
+        {% if page > 1 %}
+        <a class="action-btn"
+           href="{{ url_for('photo_manager.gallery',page=page-1,**filters) }}">
+            Previous
+        </a>
+        {% endif %}
+
+        {% if page < pages %}
+        <a class="action-btn"
+           href="{{ url_for('photo_manager.gallery',page=page+1,**filters) }}">
+            Next
+        </a>
+        {% endif %}
+
+    </div>
+
+</div>
+
+{% endblock %}
