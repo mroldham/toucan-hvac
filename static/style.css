@@ -3157,3 +3157,65 @@ a.action-btn:hover {
     transform: translateY(-2px) !important;
 }
 
+
+/* TOUCAN HVAC - EQUIPMENT CARD LAYOUT FIX */
+
+.equipment-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    align-items: stretch;
+}
+
+.equipment-grid > .equipment-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+}
+
+.equipment-card .equipment-top {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.equipment-card .equipment-body {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.equipment-card .equipment-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 18px;
+}
+
+.equipment-card .equipment-actions .action-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    box-sizing: border-box;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    margin: 0;
+    padding: 10px 8px;
+    font-size: 14px;
+}
+
+.equipment-card .equipment-actions .action-btn:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 600px) {
+    .equipment-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
