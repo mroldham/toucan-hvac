@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<style>
+.ep-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 18px;
+}
+
+.ep-card {
+    background: #f4fbfb;
+    border: 1px solid #cce5e3;
+    border-radius: 14px;
+    padding: 15px;
+    min-width: 0;
+}
+
+.ep-image {
+    width: 100%;
+    height: 240px;
+    object-fit: contain;
+    background: #e8f1f1;
+    border-radius: 10px;
+}
+
+.ep-missing {
+    height: 160px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #956b18;
+    background: #fff5dc;
+    border-radius: 10px;
+}
+
+.ep-card select {
+    width: 100%;
+    margin: 5px 0 12px;
+}
+
+@media(max-width: 600px) {
+    .ep-grid {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+
+<div class="card">
+
+    <h1>Equipment Photographs</h1>
+
+    <h2>{{ unit.unit_name }}</h2>
+
+    <p>Equipment #{{ unit.id }}</p>
+
+    <p>
+        Select existing customer or property photographs
+        and classify them by equipment component.
+        Original photograph files will not be modified.
+    </p>
+
+    <a class="action-btn"
+       href="{{ url_for('equipment_detail', equipment_id=unit.id) }}">
+        Back to Equipment
+    </a>
+
+</div>
+
+<div class="card">
+
+    <h2>Assigned Photographs: {{ links|length }}</h2>
+
+    <p>
+        Photographs already linked to this equipment.
+        You can change their classifications using the
+        photograph cards below.
+    </p>
+
+    {% for record in links %}
+
+    <div style="padding:12px 0;border-bottom:1px solid #cce5e3;">
+
+        <strong>{{ record.photo.caption or 'Photograph' }}</strong>
+
+        <p>
+            {{ record.component.replace('_', ' ')|title }}
+            — {{ record.photo_type|title }}
+        </p>
+
+        {% if record.photo.available %}
+
+        <a class="action-btn"
+           href="{{ url_for(
+               'photo_manager.view_photo',
+               category=record.photo_category,
+               photo_id=record.photo_id
+           ) }}">
+            View Photograph
+        </a>
+
+        {% else %}
+
+        <p>Original photograph file is currently unavailable.</p>
+
+        {% endif %}
+
+        <form method="POST" style="display:inline;"
+              onsubmit="return confirm('Remove this association? The original photograph will be retained.');">
+
+            <input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="action" value="unlink">
+            <input type="hidden" name="link_id" value="{{ record.id }}">
+
+            <button class="action-btn gold" type="submit">
+                Remove Association
+            </button>
+
+        </form>
+
+    </div>
+
+    {% else %}
+
+    <p>No photographs assigned to this equipment yet.</p>
+
+    {% endfor %}
+
+</div>
+
+<div class="card">
+
+    <h2>Available Customer and Property Photographs</h2>
+
+    <p>{{ photos|length }} photograph records found.</p>
+
+    <div class="ep-grid">
+
+        {% for photo in photos %}
+
+        <div class="ep-card">
+
+            {% if photo.available %}
+
+            <a href="{{ url_for(
+                'photo_manager.view_photo',
+                category=photo.category,
+                photo_id=photo.id
+            ) }}">
+
+                <img class="ep-image"
+                     style="transform:rotate({{ photo.rotation }}deg);
+                     {% if photo.rotation in [90, 270] %}scale:0.75;{% endif %}"
+                     loading="lazy"
+                     src="{{ url_for('uploaded_photo', filename=photo.filename) }}"
+                     alt="{{ photo.caption or 'Equipment photograph' }}">
+
+            </a>
+
+            {% else %}
+
+            <div class="ep-missing">
+                Photograph unavailable
+            </div>
+
+            {% endif %}
+
+            <h3>{{ photo.caption or 'Photograph' }}</h3>
+
+            <p>
+                {{ 'Property Photo' if photo.category == 'property_photo'
+                   else 'Customer Photo' }}
+                #{{ photo.id }}
+            </p>
+
+            {% if photo.association %}
+
+            <p style="color:#168c65;">
+                <strong>Already assigned to this equipment</strong>
+            </p>
+
+            {% endif %}
+
+            <form method="POST">
+
+                <input type="hidden" name="csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="action" value="link">
+                <input type="hidden" name="photo_category" value="{{ photo.category }}">
+                <input type="hidden" name="photo_id" value="{{ photo.id }}">
+
+                <label for="component-{{ photo.category }}-{{ photo.id }}">
+                    Equipment Component
+                </label>
+
+                <select name="component"
+                        id="component-{{ photo.category }}-{{ photo.id }}">
+
+                    {% for value in components %}
+
+                    <option value="{{ value }}"
+                        {% if photo.association and photo.association.component == value %}
+                        selected
+                        {% endif %}>
+
+                        {{ value.replace('_', ' ')|title }}
+
+                    </option>
+
+                    {% endfor %}
+
+                </select>
+
+                <label for="type-{{ photo.category }}-{{ photo.id }}">
+                    Photograph Type
+                </label>
+
+                <select name="photo_type"
+                        id="type-{{ photo.category }}-{{ photo.id }}">
+
+                    {% for value in photo_types %}
+
+                    <option value="{{ value }}"
+                        {% if photo.association and photo.association.photo_type == value %}
+                        selected
+                        {% endif %}>
+
+                        {{ value.replace('_', ' ')|title }}
+
+                    </option>
+
+                    {% endfor %}
+
+                </select>
+
+                <button type="submit" class="action-btn">
+                    {{ 'Update Classification' if photo.association
+                       else 'Assign to Equipment' }}
+                </button>
+
+            </form>
+
+        </div>
+
+        {% else %}
+
+        <p>No customer or property photographs found.</p>
+
+        {% endfor %}
+
+    </div>
+
+</div>
+
+{% endblock %}

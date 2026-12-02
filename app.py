@@ -1801,10 +1801,24 @@ def equipment_detail(equipment_id):
         if lifecycle_ready else None
     )
 
+    photo_gallery_ready = photo_links_available(db)
+
+    equipment_photos = (
+        linked_photos(
+            db,
+            equipment_id,
+            app.config["UPLOAD_FOLDER"]
+        )
+        if photo_gallery_ready else []
+    )
+
     return render_template(
         "equipment_detail.html",
         unit=unit,
         equipment=unit,
+        equipment_photos=equipment_photos,
+        photo_gallery_ready=photo_gallery_ready,
+
         lifecycle=lifecycle,
         lifecycle_ready=lifecycle_ready,
         lifecycle_csrf=equipment_csrf_token(),
@@ -1814,6 +1828,123 @@ def equipment_detail(equipment_id):
         customer=customer,
         user=current_user(),
         current_user=current_user()
+    )
+
+
+
+# ===== EQUIPMENT PHOTOGRAPH ASSOCIATIONS =====
+
+from modules.equipment_manager.photos import (
+    photo_links_available,
+    eligible_photos,
+    linked_photos,
+    link_photo,
+    unlink_photo,
+    COMPONENTS,
+    PHOTO_TYPES
+)
+
+
+@app.route(
+    "/equipment/<int:equipment_id>/photos",
+    methods=["GET", "POST"]
+)
+@login_required
+@admin_required
+def manage_equipment_photos(equipment_id):
+
+    from flask import abort
+    from sqlalchemy.exc import SQLAlchemyError
+
+    unit = Equipment.query.get_or_404(equipment_id)
+
+    if not photo_links_available(db):
+        abort(503)
+
+    root = app.config["UPLOAD_FOLDER"]
+
+    if request.method == "POST":
+
+        if not valid_equipment_csrf(
+            request.form.get("csrf_token")
+        ):
+            abort(403)
+
+        try:
+            action = request.form.get("action", "link")
+
+            if action == "link":
+
+                category = request.form.get("photo_category", "")
+                photo_id = int(request.form.get("photo_id", ""))
+
+                link_photo(
+                    db,
+                    equipment_id,
+                    category,
+                    photo_id,
+                    request.form.get("component", "general"),
+                    request.form.get("photo_type", "general"),
+                    current_user().id
+                )
+
+                flash("Photograph association saved.")
+
+            elif action == "unlink":
+
+                unlink_photo(
+                    db,
+                    equipment_id,
+                    int(request.form.get("link_id", ""))
+                )
+
+                flash(
+                    "Photograph association removed. "
+                    "Original photograph preserved."
+                )
+
+            else:
+                raise ValueError("Invalid photograph action")
+
+        except (ValueError, LookupError) as error:
+
+            flash(str(error))
+
+        except SQLAlchemyError:
+
+            db.session.rollback()
+            app.logger.exception("Equipment photograph assignment failed")
+
+            flash("Unable to save photograph association.")
+
+        return redirect(url_for(
+            "manage_equipment_photos",
+            equipment_id=equipment_id
+        ))
+
+    photos = eligible_photos(db, equipment_id, root)
+
+    links = linked_photos(db, equipment_id, root)
+
+    existing = {
+        (record["photo_category"], record["photo_id"]): record
+        for record in links
+    }
+
+    for photo in photos:
+        photo["association"] = existing.get((
+            photo["category"], photo["id"]
+        ))
+
+    return render_template(
+        "equipment_photos.html",
+        unit=unit,
+        photos=photos,
+        links=links,
+        components=COMPONENTS,
+        photo_types=PHOTO_TYPES,
+        csrf=equipment_csrf_token(),
+        user=current_user()
     )
 
 

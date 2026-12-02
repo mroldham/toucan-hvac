@@ -210,4 +210,126 @@
 
 {% endif %}
 
+
+{% if photo_gallery_ready %}
+
+<div class="card">
+
+    <h2>Equipment Photographs</h2>
+
+    <p>
+        {{ equipment_photos|length }}
+        photograph associations for this HVAC system.
+    </p>
+
+    {% if user and user.role == 'admin' %}
+
+    <a class="action-btn gold"
+       href="{{ url_for(
+           'manage_equipment_photos',
+           equipment_id=unit.id
+       ) }}">
+        Link / Manage Equipment Photographs
+    </a>
+
+    {% endif %}
+
+    <div style="display:grid;
+                grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));
+                gap:16px;margin-top:20px;">
+
+        {% for record in equipment_photos %}
+
+        <div style="background:#f4fbfb;
+                    border:1px solid #cce5e3;
+                    border-radius:14px;
+                    padding:12px;min-width:0;">
+
+            {% if record.photo.available %}
+
+            {% if user and user.role == 'admin' %}
+
+            <a href="{{ url_for(
+                'photo_manager.view_photo',
+                category=record.photo_category,
+                photo_id=record.photo_id
+            ) }}">
+
+            {% else %}
+
+            <a href="{{ url_for(
+                'uploaded_photo',
+                filename=record.photo.filename
+            ) }}" target="_blank" rel="noopener">
+
+            {% endif %}
+
+                <img loading="lazy"
+                     src="{{ url_for(
+                         'uploaded_photo',
+                         filename=record.photo.filename
+                     ) }}"
+                     alt="{{ record.photo.caption or 'Equipment photograph' }}"
+                     style="transform:rotate({{ record.photo.rotation }}deg);
+                            {% if record.photo.rotation in [90, 270] %}scale:0.75;{% endif %}
+                            width:100%;height:220px;
+                            object-fit:contain;
+                            background:#e8f1f1;
+                            border-radius:10px;">
+
+            </a>
+
+            {% else %}
+
+            <div style="height:150px;
+                        display:flex;
+                        align-items:center;
+                        justify-content:center;
+                        background:#fff4da;
+                        color:#956b18;
+                        border-radius:10px;">
+
+                Photograph unavailable
+
+            </div>
+
+            {% endif %}
+
+            <h3>
+                {{ record.component.replace('_', ' ')|title }}
+            </h3>
+
+            <span class="badge"
+                  style="background:#20b2aa;color:white;">
+                {{ record.photo_type.replace('_', ' ')|title }}
+            </span>
+
+            <p>
+                {{ record.photo.caption or 'No caption recorded' }}
+            </p>
+
+            {% if record.photo.uploaded_at %}
+
+            <small>
+                Uploaded: {{ record.photo.uploaded_at|string|truncate(10, True, '') }}
+            </small>
+
+            {% endif %}
+
+        </div>
+
+        {% else %}
+
+        <p>
+            No photographs have been assigned to this equipment yet.
+        </p>
+
+        {% endfor %}
+
+    </div>
+
+</div>
+
+{% endif %}
+
 {% endblock %}

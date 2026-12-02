@@ -1563,6 +1563,175 @@ class PhotoStorageTests(unittest.TestCase):
 
                             print("PASS: Invalid monitor property assignment rejected")
 
+                            # Equipment photograph integration tests
+
+                            from modules.equipment_manager.photos import (
+                                eligible_photos,
+                                linked_photos
+                            )
+
+                            target = next(
+                                (
+                                    candidate
+                                    for candidate in Equipment.query.all()
+                                    if eligible_photos(
+                                        db, candidate.id, uploads
+                                    )
+                                ),
+                                None
+                            )
+
+                            self.assertIsNotNone(target)
+
+                            target_id = target.id
+
+                            candidates = eligible_photos(
+                                db, target_id, uploads
+                            )
+
+                            selected = next(
+                                p for p in candidates
+                                if p["available"]
+                            )
+
+                            assignment_url = (
+                                f"/equipment/{target_id}/photos"
+                            )
+
+                            data = {
+                                "csrf_token": lifecycle_token,
+                                "action": "link",
+                                "photo_category": selected["category"],
+                                "photo_id": str(selected["id"]),
+                                "component": "condenser",
+                                "photo_type": "nameplate"
+                            }
+
+                            photo_path = uploads / selected["filename"]
+                            original_bytes = photo_path.read_bytes()
+
+                            with client.session_transaction() as session:
+                                session.pop("user_id", None)
+
+                            response = client.get(assignment_url)
+                            self.assertIn(
+                                response.status_code, [302, 401, 403]
+                            )
+
+                            print("PASS: Anonymous equipment photo access blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = technician_id
+
+                            for response in (
+                                client.get(assignment_url),
+                                client.post(assignment_url, data=data)
+                            ):
+                                self.assertIn(
+                                    response.status_code, [302, 403]
+                                )
+
+                            self.assertFalse(
+                                linked_photos(db, target_id, uploads)
+                            )
+
+                            print("PASS: Technician photograph assignments blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = user_id
+
+                            response = client.get(assignment_url)
+                            self.assertEqual(response.status_code, 200)
+                            self.assertIn(
+                                b"Assign to Equipment", response.data
+                            )
+
+                            print("PASS: Photograph assignment page rendered")
+
+                            response = client.post(
+                                assignment_url,
+                                data={"action": "link"}
+                            )
+
+                            self.assertEqual(response.status_code, 403)
+
+                            print("PASS: Equipment photograph CSRF protection")
+
+                            response = client.post(
+                                assignment_url, data=data
+                            )
+
+                            self.assertEqual(response.status_code, 302)
+
+                            links = linked_photos(
+                                db, target_id, uploads
+                            )
+
+                            self.assertEqual(len(links), 1)
+                            self.assertEqual(
+                                links[0]["component"], "condenser"
+                            )
+                            self.assertEqual(
+                                links[0]["photo_type"], "nameplate"
+                            )
+
+                            print("PASS: Photograph assigned through website")
+
+                            response = client.get(
+                                f"/equipment/{target_id}"
+                            )
+
+                            self.assertEqual(response.status_code, 200)
+                            self.assertIn(
+                                b"Equipment Photographs", response.data
+                            )
+                            self.assertIn(
+                                b"Nameplate", response.data
+                            )
+
+                            print("PASS: Linked photograph displayed on equipment page")
+
+                            data["photo_type"] = "inspection"
+
+                            client.post(assignment_url, data=data)
+
+                            links = linked_photos(
+                                db, target_id, uploads
+                            )
+
+                            self.assertEqual(len(links), 1)
+                            self.assertEqual(
+                                links[0]["photo_type"], "inspection"
+                            )
+
+                            print("PASS: Reclassification without duplication")
+
+                            link_id = links[0]["id"]
+
+                            response = client.post(
+                                assignment_url,
+                                data={
+                                    "csrf_token": lifecycle_token,
+                                    "action": "unlink",
+                                    "link_id": str(link_id)
+                                }
+                            )
+
+                            self.assertEqual(response.status_code, 302)
+
+                            self.assertFalse(
+                                linked_photos(db, target_id, uploads)
+                            )
+
+                            self.assertEqual(
+                                photo_path.read_bytes(),
+                                original_bytes
+                            )
+
+                            print("PASS: Photograph association removed")
+                            print("PASS: Original photograph preserved after removal")
+
+
 
                         db.session.remove()
                         db.engine.dispose()
