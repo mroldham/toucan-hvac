@@ -161,6 +161,54 @@ class PhotoStorageTests(unittest.TestCase):
                         print("PASS: Combined customer and property photo count")
                         print("PASS: Accurate missing photo count")
 
+                        from app import Equipment, customer_detail
+
+                        equipment = Equipment(
+                            property_id=prop.id,
+                            unit_name="Test HVAC System",
+                            heat_type="gas",
+                            filter_size="20x25x1"
+                        )
+                        db.session.add(equipment)
+
+                        archived_prop = Property(
+                            customer_id=customer.id,
+                            property_name="Archived Test Property",
+                            address="Test Address",
+                            archived=True
+                        )
+                        db.session.add(archived_prop)
+                        db.session.commit()
+
+                        with app.test_request_context(
+                            f"/customers/{customer.id}"
+                        ):
+                            session["user_id"] = user_id
+
+                            with patch(
+                                "app.render_template",
+                                side_effect=lambda *a, **kw: kw
+                            ):
+                                result = customer_detail(customer.id)
+
+                            self.assertEqual(
+                                len(result["equipment_by_property"][prop.id]),
+                                1
+                            )
+
+                            self.assertIn(
+                                prop.id,
+                                [p.id for p in result["properties"]]
+                            )
+
+                            self.assertNotIn(
+                                archived_prop.id,
+                                [p.id for p in result["properties"]]
+                            )
+
+                        print("PASS: Customer equipment summary")
+                        print("PASS: Archived properties excluded")
+
                         db.session.remove()
                         db.engine.dispose()
 

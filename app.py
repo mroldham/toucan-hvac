@@ -677,7 +677,12 @@ def service_jobs():
 def customer_detail(customer_id):
     customer = Customer.query.get_or_404(customer_id)
 
-    properties = Property.query.filter_by(customer_id=customer.id).order_by(Property.id.desc()).all()
+    properties = Property.query.filter_by(
+        customer_id=customer.id
+    ).filter(
+        db.or_(Property.archived == False,
+               Property.archived.is_(None))
+    ).order_by(Property.id.desc()).all()
 
     equipment_by_property = {}
     for prop in properties:
@@ -691,7 +696,7 @@ def customer_detail(customer_id):
         user=current_user(),
         customer=customer,
         properties=properties,
-        equipment_by_property={},
+        equipment_by_property=equipment_by_property,
         photos=photos
     )
 
