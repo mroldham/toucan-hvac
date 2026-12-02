@@ -209,6 +209,103 @@ class PhotoStorageTests(unittest.TestCase):
                         print("PASS: Customer equipment summary")
                         print("PASS: Archived properties excluded")
 
+                        from app import ToucanInvoice, ServiceJob
+
+                        other = Customer(
+                            first_name="Other",
+                            last_name="Customer"
+                        )
+                        technician = User(
+                            name="Test Technician",
+                            email="tech@example.invalid",
+                            role="tech"
+                        )
+                        technician.set_password(secrets.token_hex(32))
+
+                        db.session.add_all([other, technician])
+                        db.session.flush()
+
+                        invoice = ToucanInvoice(
+                            customer_id=customer.id,
+                            property_id=prop.id,
+                            invoice_number="TEST-001",
+                            total=250.00
+                        )
+
+                        other_invoice = ToucanInvoice(
+                            customer_id=other.id,
+                            invoice_number="TEST-002",
+                            total=500.00
+                        )
+
+                        assigned_job = ServiceJob(
+                            customer_id=customer.id,
+                            property_id=prop.id,
+                            description="Test assigned job",
+                            technician=technician.name
+                        )
+
+                        unassigned_job = ServiceJob(
+                            customer_id=customer.id,
+                            description="Test other job",
+                            technician="Other Technician"
+                        )
+
+                        db.session.add_all([
+                            invoice,
+                            other_invoice,
+                            assigned_job,
+                            unassigned_job
+                        ])
+
+                        db.session.commit()
+
+                        with app.test_request_context(
+                            f"/customers/{customer.id}"
+                        ):
+                            session["user_id"] = user_id
+
+                            with patch(
+                                "app.render_template",
+                                side_effect=lambda *a, **kw: kw
+                            ):
+                                result = customer_detail(customer.id)
+
+                            self.assertEqual(
+                                [i.id for i in result["invoices"]],
+                                [invoice.id]
+                            )
+                            self.assertEqual(
+                                len(result["jobs"]), 2
+                            )
+                            self.assertTrue(result["is_admin"])
+
+                        print("PASS: Correct customer invoice history")
+                        print("PASS: Correct customer service history")
+                        print("PASS: Other customer invoices excluded")
+
+                        with app.test_request_context(
+                            f"/customers/{customer.id}"
+                        ):
+                            session["user_id"] = technician.id
+
+                            with patch(
+                                "app.render_template",
+                                side_effect=lambda *a, **kw: kw
+                            ):
+                                result = customer_detail(customer.id)
+
+                            self.assertEqual(result["invoices"], [])
+                            self.assertEqual(result["vip"], {})
+                            self.assertFalse(result["is_admin"])
+                            self.assertEqual(
+                                [j.id for j in result["jobs"]],
+                                [assigned_job.id]
+                            )
+
+                        print("PASS: Technician financial restrictions")
+                        print("PASS: Technician assigned job filtering")
+
                         db.session.remove()
                         db.engine.dispose()
 

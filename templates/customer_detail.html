@@ -16,7 +16,7 @@
     {% endif %}
     <a class="action-btn" href="/customers/{{ customer.id }}/add-property">+ Add Property</a>
     <a class="action-btn" href="/service-jobs/new">+ Add Job</a>
-    <a class="action-btn" href="/invoice-center/new">+ Create Invoice</a>
+    {% if is_admin %}<a class="action-btn" href="/invoice-center/new">+ Create Invoice</a>{% endif %}
     <a class="action-btn" href="/customers">Back to Customers</a>
   
 <p><strong>Birthday:</strong>
@@ -111,6 +111,7 @@
   </table>
 </div>
 
+{% if is_admin %}
 <div class="card">
   <h2>Invoices</h2>
 
@@ -250,4 +251,5 @@
   </form>
 </div>
 
+{% endif %}
 {% endblock %}

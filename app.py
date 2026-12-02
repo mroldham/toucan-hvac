@@ -690,14 +690,53 @@ def customer_detail(customer_id):
 
     photos = CustomerPhoto.query.filter_by(customer_id=customer.id).order_by(CustomerPhoto.id.desc()).all()
 
+    user = current_user()
+    is_admin = user.role == "admin"
+
+    property_ids = db.session.query(Property.id).filter_by(
+        customer_id=customer.id
+    )
+
+    job_query = ServiceJob.query.filter(
+        db.or_(
+            ServiceJob.customer_id == customer.id,
+            db.and_(
+                ServiceJob.customer_id.is_(None),
+                ServiceJob.property_id.in_(property_ids)
+            )
+        )
+    )
+
+    if not is_admin:
+        job_query = job_query.filter(
+            ServiceJob.technician == user.name
+        )
+
+    jobs = job_query.order_by(ServiceJob.id.desc()).all()
+
+    invoices = []
+    if is_admin:
+        invoices = ToucanInvoice.query.filter(
+            db.or_(
+                ToucanInvoice.customer_id == customer.id,
+                db.and_(
+                    ToucanInvoice.customer_id.is_(None),
+                    ToucanInvoice.property_id.in_(property_ids)
+                )
+            )
+        ).order_by(ToucanInvoice.id.desc()).all()
+
     return render_template(
         "customer_detail.html",
-        vip=vip_customer_summary(customer),
+        vip=vip_customer_summary(customer) if is_admin else {},
         user=current_user(),
         customer=customer,
         properties=properties,
         equipment_by_property=equipment_by_property,
-        photos=photos
+        photos=photos,
+        jobs=jobs,
+        invoices=invoices,
+        is_admin=is_admin
     )
 
 @app.route("/customers/<int:customer_id>/photos/upload", methods=["POST"])
