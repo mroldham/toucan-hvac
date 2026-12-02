@@ -4734,6 +4734,19 @@ def toucan_monitor_platform_device(device_uid):
 def phone_app_redirect():
     return redirect(url_for("tech_mobile"))
 
+
+# Toucan modular administrative dashboard
+from modules.system_health.routes import create_blueprint
+
+app.register_blueprint(
+    create_blueprint(
+        db,
+        login_required,
+        admin_required,
+        current_user
+    )
+)
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5001))
     app.run(host="0.0.0.0", port=port, debug=True)

@@ -24,6 +24,11 @@ class PhotoStorageTests(unittest.TestCase):
             shutil.copy2(PROJECT / "app.py", root / "app.py")
             shutil.copytree(PROJECT / "templates", root / "templates")
 
+            shutil.copytree(
+                PROJECT / "modules",
+                root / "modules"
+            )
+
             uploads = root / "static" / "uploads"
             uploads.mkdir(parents=True)
 
@@ -305,6 +310,68 @@ class PhotoStorageTests(unittest.TestCase):
 
                         print("PASS: Technician financial restrictions")
                         print("PASS: Technician assigned job filtering")
+
+                        from modules.system_health.checks import collect_health
+
+                        health = collect_health(
+                            db, app.config["UPLOAD_FOLDER"]
+                        )
+
+                        self.assertEqual(health["integrity"], "OK")
+                        self.assertEqual(health["counts"]["Customers"], 2)
+                        self.assertEqual(health["counts"]["Invoices"], 2)
+                        self.assertEqual(health["counts"]["Equipment"], 1)
+                        self.assertEqual(health["total_photos"], 3)
+                        self.assertEqual(health["available_photos"], 2)
+                        self.assertEqual(len(health["missing"]), 1)
+                        self.assertEqual(len(health["duplicates"]), 0)
+
+                        print("PASS: System Health database integrity")
+                        print("PASS: System Health business record counts")
+                        print("PASS: System Health photograph audit")
+
+                        duplicate = Property(
+                            customer_id=customer.id,
+                            property_name="Duplicate Test Property",
+                            address=prop.address,
+                            archived=False
+                        )
+
+                        db.session.add(duplicate)
+                        db.session.commit()
+
+                        health = collect_health(
+                            db, app.config["UPLOAD_FOLDER"]
+                        )
+
+                        self.assertEqual(len(health["duplicates"]), 1)
+
+                        print("PASS: System Health duplicate detection")
+
+                        with app.test_client() as client:
+                            response = client.get("/admin/system-health/")
+                            self.assertEqual(response.status_code, 302)
+
+                            print("PASS: Anonymous dashboard access blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = technician.id
+
+                            response = client.get("/admin/system-health/")
+                            self.assertIn(response.status_code, [302, 403])
+
+                            print("PASS: Technician dashboard access blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = user_id
+
+                            response = client.get("/admin/system-health/")
+                            self.assertEqual(response.status_code, 200)
+                            self.assertIn(
+                                b"Toucan System Health", response.data
+                            )
+
+                            print("PASS: Administrator dashboard rendering")
 
                         db.session.remove()
                         db.engine.dispose()
