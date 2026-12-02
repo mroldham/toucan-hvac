@@ -1,0 +1,184 @@
+<link rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin="">
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+        crossorigin=""></script>
+
+<style>
+#toucan-photo-map {
+    height: 560px;
+    width: 100%;
+    border-radius: 16px;
+    border: 1px solid #cce9e6;
+}
+.pm-map-popup img {
+    width: 220px;
+    max-width: 100%;
+    border-radius: 8px;
+}
+.pm-map-popup p {
+    margin: 7px 0;
+}
+.pm-map-popup a {
+    color: #087f79;
+}
+@media(max-width:600px) {
+    #toucan-photo-map {
+        height: 430px;
+    }
+}
+</style>
+
+<div class="card">
+    <h2>Toucan Photo Map</h2>
+
+    <p>{{ markers|length }} photographs with GPS coordinates.</p>
+
+    <p>{{ without_location }} matching photographs
+       do not have usable GPS coordinates.</p>
+
+    <div id="toucan-photo-map"></div>
+
+    <p class="pm-caption">
+        Locations are based on recorded photograph GPS coordinates.
+    </p>
+</div>
+
+<script>
+(function () {
+    const photos = {{ markers|tojson }};
+    const container = document.getElementById("toucan-photo-map");
+
+    if (typeof L === "undefined") {
+        container.textContent =
+            "Map unavailable. Please use Gallery View.";
+        return;
+    }
+
+    const map = L.map(container).setView([30.0579, -94.7955], 11);
+
+    L.tileLayer(
+        "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        {
+            maxZoom: 19,
+            attribution: "&copy; OpenStreetMap contributors"
+        }
+    ).addTo(map);
+
+    const groups = new Map();
+
+    photos.forEach(function(photo) {
+        const key =
+            photo.latitude.toFixed(4) + "," +
+            photo.longitude.toFixed(4);
+
+        if (!groups.has(key)) {
+            groups.set(key, []);
+        }
+
+        groups.get(key).push(photo);
+    });
+
+    function textElement(tag, value) {
+        const element = document.createElement(tag);
+        element.textContent = value || "";
+        return element;
+    }
+
+    const bounds = [];
+
+    groups.forEach(function(group) {
+        const first = group[0];
+
+        const popup = document.createElement("div");
+        popup.className = "pm-map-popup";
+
+        popup.appendChild(
+            textElement("strong", group.length + " photograph(s)")
+        );
+
+        group.forEach(function(photo) {
+            const item = document.createElement("div");
+
+            item.appendChild(textElement("hr"));
+            item.appendChild(textElement("strong", photo.caption));
+            item.appendChild(textElement("p", photo.customer_name));
+            item.appendChild(textElement("p", photo.address));
+
+            if (photo.date_taken) {
+                item.appendChild(textElement(
+                    "p", photo.date_taken.replace("T", " ")
+                ));
+            }
+
+            if (photo.available) {
+                const link = document.createElement("a");
+                link.href = "/uploads/" +
+                    encodeURIComponent(photo.filename);
+                link.target = "_blank";
+                link.rel = "noopener";
+
+                const image = document.createElement("img");
+                image.src = link.href;
+                image.alt = photo.caption;
+                image.loading = "lazy";
+
+                link.appendChild(image);
+                item.appendChild(link);
+            } else {
+                item.appendChild(textElement(
+                    "p", "Photo unavailable"
+                ));
+            }
+
+            const customer = textElement("a", "Open Customer");
+            customer.href = "/customers/" + photo.customer_id;
+            item.appendChild(textElement("br"));
+            item.appendChild(customer);
+
+            if (photo.property_id) {
+                const property = textElement("a", "Open Property");
+                property.href = "/properties/" + photo.property_id;
+                item.appendChild(textElement("br"));
+                item.appendChild(property);
+            }
+
+            popup.appendChild(item);
+        });
+
+        const marker = L.circleMarker(
+            [first.latitude, first.longitude],
+            {
+                radius: group.length > 1 ? 15 : 10,
+                color: "#ffffff",
+                weight: 2,
+                fillColor: "#159F95",
+                fillOpacity: 0.95
+            }
+        ).addTo(map);
+
+        marker.bindTooltip(
+            String(group.length),
+            {
+                permanent: true,
+                direction: "center",
+                className: "toucan-map-count"
+            }
+        );
+
+        marker.bindPopup(popup, {maxHeight: 350});
+
+        bounds.push([first.latitude, first.longitude]);
+    });
+
+    if (bounds.length > 0) {
+        map.fitBounds(bounds, {
+            padding: [35, 35],
+            maxZoom: 17
+        });
+    }
+})();
+</script>

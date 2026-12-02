@@ -55,6 +55,7 @@
 
     <form method="GET"
           action="{{ url_for('photo_manager.gallery') }}">
+        <input type="hidden" name="view" value="{{ view }}">
 
         <div class="pm-filters">
 
@@ -148,6 +149,23 @@
     </form>
 </div>
 
+
+    <div class="pm-actions">
+        <a class="action-btn {{ 'gold' if view == 'gallery' else '' }}"
+           href="{{ url_for('photo_manager.gallery',view='gallery',**filters) }}">
+            Gallery View
+        </a>
+
+        <a class="action-btn {{ 'gold' if view == 'map' else '' }}"
+           href="{{ url_for('photo_manager.gallery',view='map',**filters) }}">
+            Map View
+        </a>
+    </div>
+
+
+{% if view == 'map' %}
+{% include 'photo_manager_map.html' %}
+{% else %}
 <div class="card">
     <h2>{{ total }} photographs found</h2>
 
@@ -262,4 +280,5 @@
 
 </div>
 
+{% endif %}
 {% endblock %}

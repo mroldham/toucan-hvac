@@ -646,6 +646,85 @@ class PhotoStorageTests(unittest.TestCase):
 
                             print("PASS: Administrator gallery rendering")
 
+                        from modules.photo_manager.maps import build_photo_markers
+
+                        samples = search()
+                        located = dict(samples[0])
+                        located["latitude"] = 30.05
+                        located["longitude"] = -94.80
+
+                        unknown = dict(located)
+                        unknown["latitude"] = None
+
+                        invalid = dict(located)
+                        invalid["latitude"] = 999
+
+                        markers, without_location = build_photo_markers(
+                            [located, unknown, invalid]
+                        )
+
+                        self.assertEqual(len(markers), 1)
+                        self.assertEqual(without_location, 2)
+                        self.assertEqual(markers[0]["latitude"], 30.05)
+                        self.assertEqual(markers[0]["longitude"], -94.80)
+
+                        print("PASS: Photo Map GPS markers")
+                        print("PASS: Missing GPS coordinates handled")
+                        print("PASS: Invalid GPS coordinates rejected")
+
+                        gps_record = PropertyPhoto(
+                            property_id=prop.id,
+                            filename=dated_image.name,
+                            caption="Photo Map GPS test",
+                            latitude=30.05,
+                            longitude=-94.80
+                        )
+
+                        db.session.add(gps_record)
+                        db.session.commit()
+
+                        with app.test_client() as client:
+                            response = client.get(
+                                "/admin/photos/?view=map"
+                            )
+                            self.assertEqual(response.status_code, 302)
+
+                            print("PASS: Anonymous map access blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = technician.id
+
+                            response = client.get(
+                                "/admin/photos/?view=map"
+                            )
+                            self.assertIn(
+                                response.status_code, [302, 403]
+                            )
+
+                            print("PASS: Technician map access blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = user_id
+
+                            response = client.get(
+                                "/admin/photos/?view=map&q=Photo+Map+GPS+test"
+                            )
+
+                            self.assertEqual(response.status_code, 200)
+                            self.assertIn(
+                                b"toucan-photo-map", response.data
+                            )
+                            self.assertIn(b"30.05", response.data)
+                            self.assertIn(
+                                b"Photo Map GPS test", response.data
+                            )
+                            self.assertNotIn(
+                                b"HEIC integration test", response.data
+                            )
+
+                            print("PASS: Administrator map rendering")
+                            print("PASS: Map search filters")
+
                         db.session.remove()
                         db.engine.dispose()
 

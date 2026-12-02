@@ -1,6 +1,7 @@
 from flask import Blueprint, current_app, render_template
 from flask import request
 from .search import search_photos
+from .maps import build_photo_markers
 
 
 def create_photo_blueprint(
@@ -41,6 +42,17 @@ def create_photo_blueprint(
 
         start = (page - 1) * page_size
 
+        view = request.args.get("view", "gallery")
+
+        if view not in {"gallery", "map"}:
+            view = "gallery"
+
+        markers = []
+        without_location = 0
+
+        if view == "map":
+            markers, without_location = build_photo_markers(results)
+
         return render_template(
             "photo_manager.html",
             user=current_user(),
@@ -48,7 +60,10 @@ def create_photo_blueprint(
             filters=filters,
             total=total,
             page=page,
-            pages=pages
+            pages=pages,
+            view=view,
+            markers=markers,
+            without_location=without_location
         )
 
     return bp
