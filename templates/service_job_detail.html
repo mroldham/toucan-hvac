@@ -87,7 +87,7 @@
   <div class="photo-grid">
     {% for photo in photos %}
       <div class="photo-card">
-        <img src="/static/uploads/{{ photo.filename }}">
+        <img src="{{ url_for('uploaded_photo', filename=photo.filename) }}">
         <p>{{ photo.caption or "No caption" }}</p>
       </div>
     {% else %}

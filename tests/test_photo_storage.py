@@ -1,0 +1,119 @@
+import os
+import sys
+import shutil
+import socket
+import tempfile
+import secrets
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+PROJECT = Path(__file__).resolve().parents[1]
+
+
+class PhotoStorageTests(unittest.TestCase):
+
+    def test_application_storage(self):
+        with tempfile.TemporaryDirectory(
+            prefix="toucan_test_"
+        ) as temp:
+
+            root = Path(temp)
+            database = root / "test.db"
+
+            shutil.copy2(PROJECT / "app.py", root / "app.py")
+            shutil.copytree(PROJECT / "templates", root / "templates")
+
+            uploads = root / "static" / "uploads"
+            uploads.mkdir(parents=True)
+
+            shutil.copy2(
+                PROJECT / "static/style.css",
+                root / "static/style.css"
+            )
+
+            environment = {
+                "HOME": str(Path.home()),
+                "DATABASE_URL": "sqlite:///" + str(database),
+                "SECRET_KEY": secrets.token_hex(32),
+                "RENDER": "false"
+            }
+
+            def blocked(*args, **kwargs):
+                raise RuntimeError("External network access blocked")
+
+            previous_cwd = Path.cwd()
+
+            try:
+                os.chdir(root)
+                sys.path.insert(0, str(root))
+
+                with patch.dict(os.environ, environment, clear=True), \
+                     patch.object(socket.socket, "connect", blocked), \
+                     patch.object(socket.socket, "connect_ex", blocked):
+
+                    from app import app, db, User
+                    from PIL import Image
+
+                    app.config["TESTING"] = True
+
+                    with app.app_context():
+                        self.assertEqual(
+                            Path(db.engine.url.database), database
+                        )
+
+                        self.assertEqual(
+                            Path(app.config["UPLOAD_FOLDER"]), uploads
+                        )
+
+                        db.create_all()
+
+                        user = User(
+                            name="Toucan Test User",
+                            email="test@example.invalid",
+                            role="admin"
+                        )
+
+                        user.set_password(secrets.token_hex(32))
+                        db.session.add(user)
+                        db.session.commit()
+
+                        user_id = user.id
+
+                        photo = uploads / "test.jpg"
+                        Image.new("RGB", (100, 100), "blue").save(photo)
+
+                        with app.test_client() as client:
+
+                            response = client.get("/uploads/test.jpg")
+                            self.assertEqual(response.status_code, 302)
+                            print("PASS: Anonymous access blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = user_id
+
+                            response = client.get("/uploads/test.jpg")
+                            self.assertEqual(response.status_code, 200)
+                            self.assertEqual(response.data, photo.read_bytes())
+                            response.close()
+                            print("PASS: Authenticated photo retrieval")
+
+                            response = client.get("/uploads/missing.jpg")
+                            self.assertEqual(response.status_code, 404)
+                            print("PASS: Missing photo handling")
+
+                            response = client.get("/static/style.css")
+                            self.assertEqual(response.status_code, 200)
+                            response.close()
+                            print("PASS: Stylesheet available")
+
+                        db.session.remove()
+                        db.engine.dispose()
+
+            finally:
+                os.chdir(previous_cwd)
+                sys.path.remove(str(root))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

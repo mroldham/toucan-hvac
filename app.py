@@ -74,7 +74,15 @@ geolocator = Nominatim(user_agent="toucan_hvac")
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "toucan-secret-key")
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("DATABASE_URL", "sqlite:///hvac.db")
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-app.config["UPLOAD_FOLDER"] = os.path.join(app.root_path, "static", "uploads")
+# Centralized photo storage
+if os.environ.get("RENDER") == "true":
+    if not os.path.ismount("/var/data"):
+        raise RuntimeError("Required persistent disk is unavailable")
+    app.config["UPLOAD_FOLDER"] = "/var/data/uploads"
+else:
+    app.config["UPLOAD_FOLDER"] = os.path.join(
+        app.root_path, "static", "uploads"
+    )
 app.config["MAX_CONTENT_LENGTH"] = 15 * 1024 * 1024
 
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
@@ -392,6 +400,18 @@ def extract_gps_coordinates(filepath):
         return None, None
 
 
+@app.route("/uploads/<path:filename>")
+@login_required
+def uploaded_photo(filename):
+    from flask import send_from_directory
+    response = send_from_directory(
+        app.config["UPLOAD_FOLDER"], filename
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
 def save_uploaded_photo(file_storage, prefix):
     ext = file_storage.filename.rsplit(".", 1)[1].lower()
     timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S%f")
@@ -701,7 +721,7 @@ def customer_photo_view(photo_id):
     return render_template(
         "photo_view.html",
         user=current_user(),
-        photo_url=url_for("static", filename="uploads/" + photo.filename),
+        photo_url=url_for("uploaded_photo", filename=photo.filename),
         title=f"{customer.first_name} {customer.last_name} photo",
         caption=photo.caption,
         latitude=photo.latitude,
@@ -871,7 +891,7 @@ def property_photo_view(photo_id):
     return render_template(
         "photo_view.html",
         user=current_user(),
-        photo_url=url_for("static", filename="uploads/" + photo.filename),
+        photo_url=url_for("uploaded_photo", filename=photo.filename),
         title=f"{prop.property_name} photo",
         caption=photo.caption,
         latitude=photo.latitude,
@@ -1625,10 +1645,15 @@ def quick_update_job(job_id):
 
     file = request.files.get("photo")
     if file and file.filename:
-        upload_dir = os.path.join(app.root_path, "static", "uploads")
+        upload_dir = app.config["UPLOAD_FOLDER"]
         os.makedirs(upload_dir, exist_ok=True)
 
-        filename = "job_" + str(job.id) + "_" + secure_filename(file.filename)
+        from uuid import uuid4
+        filename = (
+            "job_" + str(job.id) + "_"
+            + uuid4().hex + "_"
+            + secure_filename(file.filename)[-150:]
+        )
         file.save(os.path.join(upload_dir, filename))
 
         try:
@@ -1663,10 +1688,15 @@ def add_service_job_photo(job_id):
     caption = request.form.get("caption")
 
     if file and file.filename:
-        upload_dir = os.path.join(app.root_path, "static", "uploads")
+        upload_dir = app.config["UPLOAD_FOLDER"]
         os.makedirs(upload_dir, exist_ok=True)
 
-        filename = "job_" + str(job.id) + "_" + secure_filename(file.filename)
+        from uuid import uuid4
+        filename = (
+            "job_" + str(job.id) + "_"
+            + uuid4().hex + "_"
+            + secure_filename(file.filename)[-150:]
+        )
         file.save(os.path.join(upload_dir, filename))
 
         photo = ServiceJobPhoto(

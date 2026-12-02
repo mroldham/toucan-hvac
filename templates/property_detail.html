@@ -71,7 +71,7 @@
       <div class="photo-card">
 
         <a href="/property-photos/{{ photo.id }}">
-          <img src="/static/uploads/{{ photo.filename }}">
+          <img src="{{ url_for('uploaded_photo', filename=photo.filename) }}">
         </a>
 
         <p>{{ photo.caption or "No caption" }}</p>
