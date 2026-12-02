@@ -1,30 +1,411 @@
 {% extends "base.html" %}
+
 {% block content %}
+
+<style>
+.tpv {
+    background: #14383b;
+    color: white;
+    border-radius: 16px;
+    padding: 12px;
+}
+
+.tpv-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px;
+}
+
+.tpv-toolbar button {
+    background: #20b2aa;
+    color: white;
+    border: 1px solid #72d5ce;
+    border-radius: 9px;
+    padding: 10px 14px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.tpv-toolbar button:hover {
+    border-color: orange;
+    background: #168d87;
+}
+
+.tpv-stage {
+    position: relative;
+    height: 65vh;
+    min-height: 280px;
+    overflow: hidden;
+    background: #101b1d;
+    border-radius: 12px;
+    touch-action: none;
+    cursor: grab;
+}
+
+.tpv-stage:active {
+    cursor: grabbing;
+}
+
+.tpv-stage img {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    max-width: none;
+    max-height: none;
+    user-select: none;
+    pointer-events: none;
+    transform-origin: center;
+}
+
+.tpv:fullscreen {
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.tpv:fullscreen .tpv-stage {
+    flex: 1;
+    height: auto;
+}
+
+.tpv-help {
+    text-align: center;
+    color: #c2d9d7;
+    font-size: 14px;
+    padding: 8px;
+}
+
+@media(max-width: 600px) {
+    .tpv-stage {
+        height: 55vh;
+    }
+
+    .tpv-toolbar button {
+        font-size: 14px;
+        padding: 9px 12px;
+    }
+}
+</style>
+
 <section class="card">
-  <h2>{{ title }}</h2>
-  {% if subtitle %}
-    <p>{{ subtitle }}</p>
-  {% endif %}
 
-  <div style="text-align:center;overflow:auto;padding:24px;">
-    <img src="{{ photo_url }}" style="max-width:{{ '55%' if rotation|default(0) in [90,270] else '100%' }};
-    max-height:65vh;
-    border-radius:18px;
-    box-shadow:0 8px 30px rgba(0,0,0,0.15);
-    transform:rotate({{ rotation|default(0) }}deg);">
-  </div>
+    <h2>{{ title }}</h2>
 
-  {% if caption %}
-    <p style="margin-top:16px;"><strong>Caption:</strong> {{ caption }}</p>
-  {% endif %}
+    {% if subtitle %}
+        <p>{{ subtitle }}</p>
+    {% endif %}
 
-  {% if latitude and longitude %}
-    <p><strong>Photo location:</strong> {{ latitude }}, {{ longitude }}</p>
-    <p><a href="https://maps.google.com/?q={{ latitude }},{{ longitude }}" target="_blank">Open photo location in Maps</a></p>
-  {% endif %}
 
-  <p style="margin-top:20px;">
-    <a class="primary-btn" href="{{ back_url }}">Back</a>
-  </p>
+    {% if photo_total is defined %}
+    <div style="display:flex;flex-wrap:wrap;align-items:center;
+                justify-content:space-between;gap:10px;
+                margin:14px 0;">
+
+        {% if previous_url %}
+        <a class="action-btn" href="{{ previous_url }}">
+            ← Previous
+        </a>
+        {% else %}
+        <span></span>
+        {% endif %}
+
+        <strong>Photograph {{ photo_position }} of {{ photo_total }}</strong>
+
+        {% if next_url %}
+        <a class="action-btn" href="{{ next_url }}">
+            Next →
+        </a>
+        {% else %}
+        <span></span>
+        {% endif %}
+    </div>
+    {% endif %}
+
+<div class="tpv" id="tpv">
+
+        <div class="tpv-toolbar">
+            <button type="button" id="zoomOut">−</button>
+            <strong id="zoomLevel">100%</strong>
+            <button type="button" id="zoomIn">+</button>
+            <button type="button" id="rotateLeft">↶</button>
+            <button type="button" id="rotateRight">↷</button>
+            <button type="button" id="fitPhoto">Fit</button>
+            <button type="button" id="fullScreen">Full Screen</button>
+        </div>
+
+        <div class="tpv-stage" id="photoStage">
+            <img id="viewerPhoto"
+                 src="{{ photo_url }}"
+                 alt="{{ caption or 'Equipment photograph' }}"
+                 draggable="false"
+                 data-rotation="{{ rotation|default(0) }}"
+                 style="transform:translate(-50%, -50%) rotate({{ rotation|default(0) }}deg);">
+        </div>
+
+        <div class="tpv-help">
+            Zoom in to read equipment labels.
+            Drag to move. Pinch on a touchscreen.
+        </div>
+
+    </div>
+
+
+    {% if photo_total is defined %}
+
+    <div style="display:flex;flex-wrap:wrap;gap:10px;
+                margin:16px 0;">
+
+        <a class="action-btn" href="{{ photo_url }}" download>
+            Download Displayed Photo
+        </a>
+
+        {% if original_url %}
+        <a class="action-btn" href="{{ original_url }}">
+            Download Original
+        </a>
+        {% endif %}
+
+        {% if edit_url %}
+        <a class="action-btn gold" href="{{ edit_url }}">
+            Edit Photo
+        </a>
+        {% endif %}
+
+    </div>
+
+    <p><strong>Date taken:</strong>
+        {{ date_taken or "Not recorded" }}
+    </p>
+
+    <p><strong>Uploaded:</strong>
+        {{ uploaded_date or "Not recorded" }}
+    </p>
+
+    {% endif %}
+
+{% if caption %}
+        <p><strong>Caption:</strong> {{ caption }}</p>
+    {% endif %}
+
+    {% if latitude is not none and longitude is not none
+          and latitude is defined and longitude is defined %}
+        <p><strong>Photo location:</strong>
+            {{ latitude }}, {{ longitude }}
+        </p>
+
+        <p>
+            <a href="https://maps.google.com/?q={{ latitude }},{{ longitude }}"
+               target="_blank" rel="noopener noreferrer">
+                Open photo location in Maps
+            </a>
+        </p>
+    {% endif %}
+
+    <p style="margin-top:20px;">
+        <a class="primary-btn" href="{{ back_url }}">Back</a>
+    </p>
+
 </section>
+
+<script>
+(() => {
+    const viewer = document.getElementById("tpv");
+    const stage = document.getElementById("photoStage");
+    const image = document.getElementById("viewerPhoto");
+    const level = document.getElementById("zoomLevel");
+
+    let rotation = Number(image.dataset.rotation) || 0;
+    const savedRotation = rotation;
+
+    let zoom = 1;
+    let fit = 1;
+    let x = 0;
+    let y = 0;
+
+    const pointers = new Map();
+    let gesture = null;
+
+    function render() {
+        image.style.width = image.naturalWidth + "px";
+
+        image.style.transform =
+            `translate(-50%, -50%) ` +
+            `translate(${x}px, ${y}px) ` +
+            `rotate(${rotation}deg) ` +
+            `scale(${fit * zoom})`;
+
+        level.textContent = Math.round(zoom * 100) + "%";
+    }
+
+    function fitImage() {
+        if (!image.naturalWidth) return;
+
+        const sideways = rotation % 180 !== 0;
+
+        const width = sideways
+            ? image.naturalHeight : image.naturalWidth;
+
+        const height = sideways
+            ? image.naturalWidth : image.naturalHeight;
+
+        fit = Math.min(
+            stage.clientWidth / width,
+            stage.clientHeight / height,
+            1
+        );
+
+        zoom = 1;
+        x = 0;
+        y = 0;
+
+        render();
+    }
+
+    function setZoom(value) {
+        zoom = Math.max(1, Math.min(10, value));
+
+        if (zoom === 1) {
+            x = 0;
+            y = 0;
+        }
+
+        render();
+    }
+
+    document.getElementById("zoomIn").onclick =
+        () => setZoom(zoom * 1.3);
+
+    document.getElementById("zoomOut").onclick =
+        () => setZoom(zoom / 1.3);
+
+    document.getElementById("rotateLeft").onclick = () => {
+        rotation = (rotation + 270) % 360;
+        fitImage();
+    };
+
+    document.getElementById("rotateRight").onclick = () => {
+        rotation = (rotation + 90) % 360;
+        fitImage();
+    };
+
+    document.getElementById("fitPhoto").onclick = () => {
+        rotation = savedRotation;
+        fitImage();
+    };
+
+    document.getElementById("fullScreen").onclick = async () => {
+        try {
+            if (document.fullscreenElement) {
+                await document.exitFullscreen();
+            } else if (viewer.requestFullscreen) {
+                await viewer.requestFullscreen();
+            } else {
+                window.open(image.src, "_blank", "noopener");
+            }
+        } catch {
+            window.open(image.src, "_blank", "noopener");
+        }
+    };
+
+    stage.addEventListener("wheel", event => {
+        event.preventDefault();
+        setZoom(zoom * (event.deltaY < 0 ? 1.1 : 0.9));
+    }, { passive: false });
+
+    function startGesture() {
+        const points = [...pointers.values()];
+
+        if (points.length === 1) {
+            gesture = {
+                type: "drag",
+                startX: points[0].x,
+                startY: points[0].y,
+                x,
+                y
+            };
+        } else if (points.length >= 2) {
+            gesture = {
+                type: "pinch",
+                distance: Math.hypot(
+                    points[0].x - points[1].x,
+                    points[0].y - points[1].y
+                ),
+                zoom
+            };
+        } else {
+            gesture = null;
+        }
+    }
+
+    stage.addEventListener("pointerdown", event => {
+        stage.setPointerCapture(event.pointerId);
+
+        pointers.set(event.pointerId, {
+            x: event.clientX,
+            y: event.clientY
+        });
+
+        startGesture();
+    });
+
+    stage.addEventListener("pointermove", event => {
+        if (!pointers.has(event.pointerId)) return;
+
+        pointers.set(event.pointerId, {
+            x: event.clientX,
+            y: event.clientY
+        });
+
+        if (!gesture) return;
+
+        const points = [...pointers.values()];
+
+        if (gesture.type === "drag" && zoom > 1) {
+            x = gesture.x + points[0].x - gesture.startX;
+            y = gesture.y + points[0].y - gesture.startY;
+            render();
+        }
+
+        if (gesture.type === "pinch" && points.length >= 2) {
+            const distance = Math.hypot(
+                points[0].x - points[1].x,
+                points[0].y - points[1].y
+            );
+
+            if (gesture.distance > 0) {
+                setZoom(
+                    gesture.zoom * distance / gesture.distance
+                );
+            }
+        }
+    });
+
+    function endPointer(event) {
+        pointers.delete(event.pointerId);
+        startGesture();
+    }
+
+    stage.addEventListener("pointerup", endPointer);
+    stage.addEventListener("pointercancel", endPointer);
+    stage.addEventListener("lostpointercapture", endPointer);
+
+    image.addEventListener("load", fitImage);
+
+    if (image.complete) fitImage();
+
+    window.addEventListener("resize", fitImage);
+
+    document.addEventListener("fullscreenchange", fitImage);
+
+    stage.addEventListener("dblclick", () => {
+        setZoom(zoom > 1 ? 1 : 2.5);
+    });
+
+})();
+</script>
+
 {% endblock %}

@@ -366,7 +366,10 @@ from modules.photo_manager.metadata import extract_gps_coordinates
 @app.route("/uploads/<path:filename>")
 @login_required
 def uploaded_photo(filename):
-    from flask import send_from_directory
+    from flask import send_from_directory, abort
+
+    if Path(filename).name != filename:
+        abort(404)
     response = send_from_directory(
         app.config["UPLOAD_FOLDER"], filename
     )

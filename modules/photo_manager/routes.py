@@ -202,4 +202,122 @@ def create_photo_blueprint(
             csrf=csrf_token()
         )
 
+
+    @bp.get("/<category>/<int:photo_id>/view")
+    @login_required
+    @admin_required
+    def view_photo(category, photo_id):
+        from .viewer import find_photo, find_original
+
+        filters = {
+            "q": request.args.get("q", "")[:200],
+            "location": request.args.get("location", "")[:200],
+            "category": request.args.get("category_filter", "all"),
+            "availability": "available",
+            "date_type": request.args.get("date_type", "taken"),
+            "date_from": request.args.get("date_from", "")[:10],
+            "date_to": request.args.get("date_to", "")[:10]
+        }
+
+        root = Path(current_app.config["UPLOAD_FOLDER"])
+
+        results = search_photos(db, root, filters)
+
+        selection = find_photo(results, category, photo_id)
+
+        if selection is None:
+            abort(404)
+
+        photo = selection["photo"]
+
+        navigation = dict(filters)
+        navigation["category_filter"] = navigation.pop("category")
+        navigation.pop("availability", None)
+
+        def viewer_url(record):
+            if record is None:
+                return None
+
+            return url_for(
+                "photo_manager.view_photo",
+                category=record["category"],
+                photo_id=record["id"],
+                page=request.args.get("page", 1, type=int),
+                **navigation
+            )
+
+        return render_template(
+            "photo_view.html",
+            user=current_user(),
+            title=photo["caption"] or "Photograph",
+            subtitle=" - ".join(
+                value for value in (
+                    photo["customer_name"],
+                    photo.get("property_name"),
+                    photo.get("address")
+                ) if value
+            ),
+            photo_url=url_for(
+                "uploaded_photo",
+                filename=photo["filename"]
+            ),
+            caption=photo["caption"],
+            latitude=photo["latitude"],
+            longitude=photo["longitude"],
+            rotation=photo["rotation"],
+            date_taken=photo["date_taken"],
+            uploaded_date=photo["uploaded_date"],
+            photo_position=selection["position"],
+            photo_total=selection["total"],
+            previous_url=viewer_url(selection["previous"]),
+            next_url=viewer_url(selection["next"]),
+            edit_url=url_for(
+                "photo_manager.edit_photo",
+                category=category,
+                photo_id=photo_id
+            ),
+            original_url=url_for(
+                "photo_manager.download_original",
+                category=category,
+                photo_id=photo_id
+            ) if find_original(root, photo["filename"]) else None,
+            back_url=url_for(
+                "photo_manager.gallery",
+                page=request.args.get("page", 1, type=int),
+                **filters
+            )
+        )
+
+    @bp.get("/<category>/<int:photo_id>/original")
+    @login_required
+    @admin_required
+    def download_original(category, photo_id):
+        from flask import send_file
+        from .viewer import find_original
+
+        photo = get_photo(db, category, photo_id)
+
+        if photo is None:
+            abort(404)
+
+        original = find_original(
+            current_app.config["UPLOAD_FOLDER"],
+            photo["filename"]
+        )
+
+        if original is None:
+            abort(404)
+
+        response = send_file(
+            original,
+            as_attachment=True,
+            download_name=original.name,
+            conditional=False
+        )
+
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+
+        return response
+
     return bp

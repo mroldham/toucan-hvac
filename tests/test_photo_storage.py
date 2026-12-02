@@ -1147,6 +1147,110 @@ class PhotoStorageTests(unittest.TestCase):
 
                         print("PASS: Restored photograph removed from missing list")
 
+
+                        view_url = (
+                            f"/admin/photos/property_photo/{missing_id}/view"
+                        )
+
+                        download_url = (
+                            f"/admin/photos/property_photo/{missing_id}/original"
+                        )
+
+                        with app.test_client() as client:
+
+                            for url in (view_url, download_url):
+                                response = client.get(url)
+                                self.assertIn(
+                                    response.status_code, [302, 401, 403]
+                                )
+
+                            print("PASS: Anonymous viewer and download access blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = technician_id
+
+                            for url in (view_url, download_url):
+                                response = client.get(url)
+                                self.assertIn(
+                                    response.status_code, [302, 403]
+                                )
+
+                            print("PASS: Technician admin routes blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = user_id
+
+                            response = client.get(view_url)
+                            self.assertEqual(response.status_code, 200)
+
+                            for label in (
+                                b"viewerPhoto",
+                                b"Download Original",
+                                b"Download Displayed Photo",
+                                b"Date taken:",
+                                b"Full Screen"
+                            ):
+                                self.assertIn(label, response.data)
+
+                            print("PASS: Administrator advanced viewer rendering")
+
+                            response = client.get(download_url)
+
+                            self.assertEqual(response.status_code, 200)
+                            self.assertEqual(response.data, contents)
+
+                            self.assertIn(
+                                "attachment",
+                                response.headers.get(
+                                    "Content-Disposition", ""
+                                )
+                            )
+
+                            self.assertEqual(
+                                response.headers.get("Cache-Control"),
+                                "private, no-store"
+                            )
+
+                            response.close()
+
+                            print("PASS: Original HEIC downloaded byte-for-byte")
+                            print("PASS: Private download headers")
+
+                            response = client.get(
+                                f"/admin/photos/invalid/{missing_id}/original"
+                            )
+
+                            self.assertEqual(response.status_code, 404)
+
+                            print("PASS: Invalid photograph category rejected")
+
+                            response = client.get(
+                                "/admin/photos/property_photo/999999/original"
+                            )
+
+                            self.assertEqual(response.status_code, 404)
+
+                            print("PASS: Nonexistent photograph download rejected")
+
+                            response = client.get(
+                                f"/admin/photos/property_photo/{photo_id}/view",
+                                query_string={
+                                    "q": "Updated equipment label"
+                                }
+                            )
+
+                            self.assertEqual(response.status_code, 200)
+                            self.assertIn(
+                                b"Photograph 1 of 1", response.data
+                            )
+
+                            print("PASS: Viewer respects search filters")
+
+                        self.assertEqual(
+                            original.read_bytes(), contents
+                        )
+
+                        print("PASS: Original photograph unchanged after download")
                         db.session.remove()
                         db.engine.dispose()
 
