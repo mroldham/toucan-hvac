@@ -5074,6 +5074,22 @@ def photo_rotation(category, photo_id):
 
     return get_rotation(db, category, photo_id)
 
+
+# Toucan Equipment Nameplate Scanner
+
+from modules.equipment_manager.scan_routes import (
+    create_scanner_blueprint
+)
+
+app.register_blueprint(
+    create_scanner_blueprint(
+        db,
+        login_required,
+        admin_required,
+        current_user
+    )
+)
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5001))
     app.run(host="0.0.0.0", port=port, debug=True)

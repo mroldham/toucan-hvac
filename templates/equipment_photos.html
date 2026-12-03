@@ -100,6 +100,17 @@
             View Photograph
         </a>
 
+        <a class="action-btn gold"
+           href="{{ url_for(
+               'nameplate_scanner.scan_photo',
+               equipment_id=unit.id,
+               category=record.photo_category,
+               photo_id=record.photo_id
+           ) }}">
+            Scan Nameplate
+        </a>
+
+
         {% else %}
 
         <p>Original photograph file is currently unavailable.</p>

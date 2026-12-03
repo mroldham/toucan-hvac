@@ -1731,6 +1731,299 @@ class PhotoStorageTests(unittest.TestCase):
                             print("PASS: Photograph association removed")
                             print("PASS: Original photograph preserved after removal")
 
+                            # Nameplate scanner integration tests
+
+                            from modules.equipment_manager.photos import link_photo
+                            from modules.equipment_manager.scanner import photograph_hash
+                            from modules.equipment_manager.scan_history import (
+                                get_scan_history
+                            )
+
+                            migration_path = (
+                                Path(__file__).resolve().parents[1]
+                                / "migrations" / "versions"
+                                / "c93f71a204b5_nameplate_scans.py"
+                            )
+
+                            spec = importlib.util.spec_from_file_location(
+                                "nameplate_integration_migration",
+                                migration_path
+                            )
+
+                            module = importlib.util.module_from_spec(spec)
+                            spec.loader.exec_module(module)
+
+                            db.session.commit()
+                            db.session.remove()
+
+                            with db.engine.begin() as connection:
+                                context = MigrationContext.configure(connection)
+
+                                with Operations.context(context):
+                                    module.upgrade()
+
+                            link_photo(
+                                db,
+                                target_id,
+                                selected["category"],
+                                selected["id"],
+                                "condenser",
+                                "nameplate",
+                                user_id
+                            )
+
+                            scanner_url = (
+                                f"/equipment/{target_id}/scan/"
+                                f"{selected['category']}/{selected['id']}"
+                            )
+
+                            def simulated_recognition(
+                                filepath,
+                                engine="ocr",
+                                rotation=0,
+                                paid_scan_approved=False
+                            ):
+                                return {
+                                    "engine": engine,
+                                    "model": (
+                                        "tesseract" if engine == "ocr"
+                                        else "gpt-6-luna"
+                                    ),
+                                    "photograph_sha256": photograph_hash(filepath),
+                                    "rotation": rotation,
+                                    "elapsed_seconds": 0.5,
+                                    "input_tokens": 0,
+                                    "output_tokens": 0,
+                                    "fields": {
+                                        "manufacturer": "Trane",
+                                        "model_number": "OCR-TEST-MODEL",
+                                        "serial_number": "OCR-TEST-SERIAL",
+                                        "refrigerant_type": None
+                                    },
+                                    "requires_review": True
+                                }
+
+                            with client.session_transaction() as session:
+                                session.pop("user_id", None)
+
+                            response = client.get(scanner_url)
+
+                            self.assertIn(
+                                response.status_code, [302, 401, 403]
+                            )
+
+                            print("PASS: Anonymous scanner access blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = technician_id
+
+                            response = client.get(scanner_url)
+
+                            self.assertIn(response.status_code, [302, 403])
+
+                            print("PASS: Unauthorized technician scanner access blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = user_id
+
+                            response = client.get(scanner_url)
+
+                            self.assertEqual(response.status_code, 200)
+                            self.assertIn(
+                                b"Toucan Nameplate Scanner",
+                                response.data
+                            )
+
+                            print("PASS: Nameplate scanner page rendered")
+
+                            response = client.post(
+                                scanner_url,
+                                data={"engine": "ocr"}
+                            )
+
+                            self.assertEqual(response.status_code, 403)
+
+                            print("PASS: Scanner CSRF protection")
+
+                            before_scan = dict(db.session.execute(
+                                text("SELECT * FROM equipment WHERE id = :id"),
+                                {"id": target_id}
+                            ).mappings().one())
+
+                            with patch(
+                                "modules.equipment_manager.scan_service."
+                                "scan_equipment_nameplate",
+                                side_effect=simulated_recognition
+                            ) as recognition_mock:
+
+                                response = client.post(
+                                    scanner_url,
+                                    data={
+                                        "csrf_token": lifecycle_token,
+                                        "engine": "ai"
+                                    }
+                                )
+
+                                self.assertEqual(recognition_mock.call_count, 0)
+
+                                print("PASS: Unapproved paid website scan blocked")
+
+                                response = client.post(
+                                    scanner_url,
+                                    data={
+                                        "csrf_token": lifecycle_token,
+                                        "engine": "ocr"
+                                    }
+                                )
+
+                                self.assertEqual(response.status_code, 302)
+                                self.assertEqual(recognition_mock.call_count, 1)
+
+                                scans = get_scan_history(db, target_id)
+
+                                self.assertEqual(len(scans), 1)
+
+                                scan_id = scans[0]["id"]
+
+                                print("PASS: Website OCR recognition recorded")
+
+                                response = client.post(
+                                    scanner_url,
+                                    data={
+                                        "csrf_token": lifecycle_token,
+                                        "engine": "ocr"
+                                    }
+                                )
+
+                                self.assertEqual(recognition_mock.call_count, 1)
+
+                                print("PASS: Website cached scan reused")
+
+                            after_scan = dict(db.session.execute(
+                                text("SELECT * FROM equipment WHERE id = :id"),
+                                {"id": target_id}
+                            ).mappings().one())
+
+                            self.assertEqual(before_scan, after_scan)
+
+                            print("PASS: Recognition alone does not modify equipment")
+
+                            response = client.get(
+                                scanner_url + f"?scan_id={scan_id}"
+                            )
+
+                            self.assertEqual(response.status_code, 200)
+                            self.assertIn(b"Save Approved Fields", response.data)
+
+                            print("PASS: Editable review interface rendered")
+
+                            approval_data = {
+                                "csrf_token": lifecycle_token,
+                                "action": "approve",
+                                "scan_id": str(scan_id),
+                                "expected_component": "condenser",
+                                "approved_field": [
+                                    "condenser_model",
+                                    "condenser_serial"
+                                ],
+                                "value_condenser_model": "CORRECTED-TEST-MODEL",
+                                "value_condenser_serial": "CORRECTED-TEST-SERIAL",
+                                "expected_condenser_model": (
+                                    before_scan["condenser_model"] or ""
+                                ),
+                                "expected_condenser_serial": (
+                                    before_scan["condenser_serial"] or ""
+                                ),
+                                "overwrite_confirmed": "yes"
+                            }
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = technician_id
+
+                            response = client.post(
+                                scanner_url,
+                                data=approval_data
+                            )
+
+                            self.assertIn(response.status_code, [302, 403])
+
+                            self.assertEqual(
+                                dict(db.session.execute(
+                                    text("SELECT * FROM equipment WHERE id = :id"),
+                                    {"id": target_id}
+                                ).mappings().one()),
+                                before_scan
+                            )
+
+                            print("PASS: Technician equipment approval blocked")
+
+                            with client.session_transaction() as session:
+                                session["user_id"] = user_id
+
+                            stale = dict(approval_data)
+                            stale["expected_component"] = "furnace"
+
+                            client.post(scanner_url, data=stale)
+
+                            self.assertEqual(
+                                dict(db.session.execute(
+                                    text("SELECT * FROM equipment WHERE id = :id"),
+                                    {"id": target_id}
+                                ).mappings().one()),
+                                before_scan
+                            )
+
+                            print("PASS: Stale component classification rejected")
+
+                            response = client.post(
+                                scanner_url,
+                                data=approval_data
+                            )
+
+                            self.assertEqual(response.status_code, 302)
+
+                            after_approval = dict(db.session.execute(
+                                text("SELECT * FROM equipment WHERE id = :id"),
+                                {"id": target_id}
+                            ).mappings().one())
+
+                            self.assertEqual(
+                                after_approval["condenser_model"],
+                                "CORRECTED-TEST-MODEL"
+                            )
+
+                            self.assertEqual(
+                                after_approval["condenser_serial"],
+                                "CORRECTED-TEST-SERIAL"
+                            )
+
+                            for field in before_scan:
+                                if field not in {
+                                    "condenser_model",
+                                    "condenser_serial"
+                                }:
+                                    self.assertEqual(
+                                        before_scan[field],
+                                        after_approval[field]
+                                    )
+
+                            self.assertEqual(
+                                get_scan_history(db, target_id)[0]["review_status"],
+                                "approved"
+                            )
+
+                            print("PASS: Website-approved equipment fields saved")
+                            print("PASS: Unapproved equipment specifications preserved")
+                            print("PASS: Scan approval history retained")
+
+                            self.assertEqual(
+                                photo_path.read_bytes(),
+                                original_bytes
+                            )
+
+                            print("PASS: Original photograph preserved throughout scanning")
+
+
 
 
                         db.session.remove()

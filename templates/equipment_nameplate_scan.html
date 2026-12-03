@@ -1,0 +1,404 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<style>
+.ns-grid {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));
+    gap:20px;
+}
+
+.ns-photo {
+    width:100%;
+    max-height:550px;
+    object-fit:contain;
+    background:#14383b;
+    border-radius:12px;
+}
+
+.ns-option {
+    border:1px solid #cce5e3;
+    border-radius:12px;
+    padding:16px;
+    margin:12px 0;
+}
+
+.ns-results {
+    width:100%;
+    border-collapse:collapse;
+}
+
+.ns-results td,
+.ns-results th {
+    padding:12px;
+    border-bottom:1px solid #cce5e3;
+    text-align:left;
+    overflow-wrap:anywhere;
+}
+</style>
+
+<div class="card">
+
+    <h1>Toucan Nameplate Scanner</h1>
+
+    <h2>{{ unit.unit_name }}</h2>
+
+    <p>
+        {{ record.component.replace('_', ' ')|title }}
+        — {{ photo.caption or 'Equipment photograph' }}
+    </p>
+
+    <a class="action-btn"
+       href="{{ url_for('equipment_detail', equipment_id=unit.id) }}">
+        Back to Equipment
+    </a>
+
+</div>
+
+<div class="ns-grid">
+
+    <div class="card">
+
+        <h2>Original Photograph</h2>
+
+        <a href="{{ url_for(
+            'photo_manager.view_photo',
+            category=record.photo_category,
+            photo_id=record.photo_id
+        ) }}">
+
+            <img class="ns-photo"
+                 src="{{ url_for('uploaded_photo', filename=photo.filename) }}"
+                 alt="Equipment nameplate"
+                 style="transform:rotate({{ photo.rotation|default(0) }}deg);
+                 {% if photo.rotation in [90,270] %}scale:0.75;{% endif %}">
+
+        </a>
+
+        <p>Click the photograph to open the advanced viewer.</p>
+
+        <div class="ns-option">
+
+            <h3>Standard OCR</h3>
+
+            <p>Free text recognition. No API charges.</p>
+
+            {% if availability.ocr %}
+
+            <form method="POST">
+
+                <input type="hidden" name="csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="engine" value="ocr">
+
+                <button class="action-btn" type="submit">
+                    Scan with Free OCR
+                </button>
+
+            </form>
+
+            {% else %}
+
+            <p>OCR is not available on this server.</p>
+
+            {% endif %}
+
+        </div>
+
+        <div class="ns-option">
+
+            <h3>Economical AI Recognition</h3>
+
+            <p>
+                Use AI if standard OCR cannot read the
+                nameplate accurately. Previous matching
+                scans will be reused when available.
+            </p>
+
+            {% if availability.ai %}
+
+            <form method="POST">
+
+                <input type="hidden" name="csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="engine" value="ai">
+
+                <label>
+                    <input type="checkbox"
+                           name="paid_scan_approved"
+                           value="yes"
+                           required>
+
+                    I authorize a paid AI scan if needed,
+                    including sending this photograph
+                    to the OpenAI API.
+                </label>
+
+                <p>
+                    <button class="action-btn gold" type="submit">
+                        Use AI Recognition
+                    </button>
+                </p>
+
+            </form>
+
+            {% else %}
+
+            <p>AI recognition is not configured.</p>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    <div class="card">
+
+        <h2>Recognition Results</h2>
+
+        {% if source_changed %}
+
+        <div style="background:#fff4da;padding:15px;
+                    border-radius:10px;margin:15px 0;">
+            <strong>Photograph changed since this scan.</strong>
+            <p>Run a new scan before approving equipment information.</p>
+        </div>
+
+        {% endif %}
+
+        {% if selected and approval_fields %}
+
+        <div class="ns-option">
+
+            <h2>Review and Approve</h2>
+
+            <p>
+                Compare each value with the actual nameplate.
+                Correct recognition errors and select only the
+                fields you want to save.
+            </p>
+
+            <form method="POST">
+
+                <input type="hidden" name="csrf_token" value="{{ csrf }}">
+                <input type="hidden" name="action" value="approve">
+                <input type="hidden" name="scan_id" value="{{ selected.id }}">
+                <input type="hidden" name="expected_component"
+                       value="{{ record.component }}">
+
+                {% for field in approval_fields %}
+
+                <div style="border:1px solid #cce5e3;
+                            padding:14px;border-radius:10px;
+                            margin:14px 0;">
+
+                    <label style="font-weight:bold;">
+
+                        <input type="checkbox"
+                               name="approved_field"
+                               value="{{ field.field }}">
+
+                        {{ field.label }}
+
+                    </label>
+
+                    <p>
+                        Existing value:
+                        <strong>{{ field.existing or 'Not recorded' }}</strong>
+                    </p>
+
+                    <input type="hidden"
+                           name="expected_{{ field.field }}"
+                           value="{{ field.existing }}">
+
+                    <label for="value-{{ field.field }}">
+                        Recognized value — editable
+                    </label>
+
+                    <input type="text"
+                           id="value-{{ field.field }}"
+                           name="value_{{ field.field }}"
+                           value="{{ field.suggested }}"
+                           maxlength="{{ 50 if field.field == 'refrigerant_type' else 120 }}"
+                           placeholder="Not detected">
+
+                    {% if field.conflict %}
+
+                    <p style="color:#a36c13;">
+                        Warning: Recognized value differs
+                        from existing equipment information.
+                    </p>
+
+                    {% elif not field.suggested %}
+
+                    <p>
+                        No value detected. Existing information
+                        will be retained unless you manually
+                        enter and approve a replacement.
+                    </p>
+
+                    {% endif %}
+
+                </div>
+
+                {% endfor %}
+
+                <div style="background:#fff4da;
+                            padding:14px;border-radius:10px;">
+
+                    <label>
+
+                        <input type="checkbox"
+                               name="overwrite_confirmed"
+                               value="yes">
+
+                        I have verified the nameplate and
+                        authorize replacing any selected
+                        existing equipment information.
+
+                    </label>
+
+                </div>
+
+                <p>
+
+                    <button type="submit" class="action-btn gold">
+                        Save Approved Fields
+                    </button>
+
+                </p>
+
+            </form>
+
+        </div>
+
+        {% elif selected and selected.review_status == 'approved' %}
+
+        <div style="color:#168c65;padding:14px;">
+            <strong>This scan has already been approved.</strong>
+            <p>Approved equipment information has been saved.</p>
+        </div>
+
+        {% endif %}
+
+
+
+        {% if selected %}
+
+        <p>
+            <strong>Engine:</strong> {{ selected.model }}
+        </p>
+
+        <p>
+            <strong>Status:</strong> {{ selected.review_status|title }}
+        </p>
+
+        <div style="background:#fff4da;padding:12px;border-radius:10px;">
+            Verify all detected information against the photograph.
+            Recognition can contain incorrect characters.
+            No equipment specifications have been automatically updated.
+        </div>
+
+        <table class="ns-results">
+
+            <tr>
+                <th>Equipment Field</th>
+                <th>Detected Information</th>
+            </tr>
+
+            {% for field in [
+                'manufacturer',
+                'model_number',
+                'serial_number',
+                'refrigerant_type',
+                'voltage',
+                'amperage',
+                'capacity',
+                'additional_markings'
+            ] %}
+
+            <tr>
+                <td>{{ field.replace('_',' ')|title }}</td>
+                <td>{{ selected.fields.get(field) or 'Not detected' }}</td>
+            </tr>
+
+            {% endfor %}
+
+        </table>
+
+        {% if selected.fields.get('uncertain_characters') %}
+
+        <h3>Recognition Warnings</h3>
+
+        {% for warning in selected.fields.uncertain_characters %}
+        <p>{{ warning }}</p>
+        {% endfor %}
+
+        {% endif %}
+
+        <p><strong>Processing time:</strong>
+            {{ selected.elapsed_seconds or 0 }} seconds
+        </p>
+
+        <p><strong>Input tokens:</strong>
+            {{ selected.input_tokens }}
+        </p>
+
+        <p><strong>Output tokens:</strong>
+            {{ selected.output_tokens }}
+        </p>
+
+        {% if selected.raw_text %}
+
+        <details>
+            <summary>Original OCR Text</summary>
+            <pre style="white-space:pre-wrap;">{{ selected.raw_text }}</pre>
+        </details>
+
+        {% endif %}
+
+        {% else %}
+
+        <p>
+            No recognition results yet.
+            Begin with free OCR.
+        </p>
+
+        {% endif %}
+
+    </div>
+
+</div>
+
+<div class="card">
+
+    <h2>Previous Scans</h2>
+
+    {% for scan in history %}
+
+    <p>
+
+        <a href="{{ url_for(
+            'nameplate_scanner.scan_photo',
+            equipment_id=unit.id,
+            category=record.photo_category,
+            photo_id=record.photo_id,
+            scan_id=scan.id
+        ) }}">
+
+            {{ scan.created_at }} — {{ scan.model }}
+
+        </a>
+
+        — {{ scan.review_status|title }}
+
+    </p>
+
+    {% else %}
+
+    <p>No previous scans recorded.</p>
+
+    {% endfor %}
+
+</div>
+
+{% endblock %}
