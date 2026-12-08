@@ -23,6 +23,11 @@ footer{text-align:center;padding:28px;color:#456;}
   <div class="card">
     <h1>Order Filters</h1>
     <form method="POST">
+      <div hidden aria-hidden="true">
+        <input type="text" name="company_website"
+               tabindex="-1" autocomplete="off">
+      </div>
+
       <input name="name" placeholder="Name" required>
       <input name="phone" placeholder="Phone" required>
       <input name="email" placeholder="Email">

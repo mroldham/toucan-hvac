@@ -3880,11 +3880,66 @@ def init_public_tables():
 def public_home():
     return render_template("public_home.html")
 
+
+def validate_public_submission(form):
+
+    if form.get("company_website", "").strip():
+        return "Invalid submission."
+
+    import re
+
+    name = form.get("name", "").strip()
+    phone = form.get("phone", "").strip()
+    email = form.get("email", "").strip()
+
+    if not name or len(name) > 150:
+        return "Please enter a valid name."
+
+    if re.search(r"https?://|www\\.", name, re.I):
+        return "Links are not allowed in the name field."
+
+    if not re.fullmatch(r"[0-9+(). -]+", phone):
+        return "Please enter a valid phone number."
+
+    digits = re.sub(r"[^0-9]", "", phone)
+    if len(digits) == 11 and digits.startswith("1"):
+        digits = digits[1:]
+
+    if len(digits) != 10:
+        return "Please enter a 10-digit phone number."
+
+    if email:
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            return "Please enter a valid email address."
+
+        if email.rsplit("@", 1)[-1].lower() in {
+            "merepost.com", "fextemp.com", "tempmail.plus"
+        }:
+            return "Please use a permanent email address."
+
+    for key in form:
+        value = form.get(key, "")
+        if len(value) > 5000:
+            return "A form field exceeds the allowed length."
+        if "myxa.cc" in value.lower():
+            return "Invalid submission."
+
+    return None
+
+
 @app.route("/request-service", methods=["GET", "POST"])
 def public_request_service():
     init_public_tables()
 
     if request.method == "POST":
+        error = validate_public_submission(request.form)
+        if error:
+            app.logger.warning("Public form rejected: %s", error)
+            return error, 400
+
+        if not request.form.get("problem", "").strip():
+            return "Please describe your HVAC problem.", 400
+
         conn = sqlite3.connect(public_db_path())
         cur = conn.cursor()
         cur.execute("""
@@ -3927,12 +3982,26 @@ def public_order_filters():
     upgrade_filter_order_workflow()
 
     if request.method == "POST":
+        error = validate_public_submission(request.form)
+        if error:
+            app.logger.warning("Public form rejected: %s", error)
+            return error, 400
+
+        if not request.form.get("filter_size", "").strip():
+            return "Please enter your filter size.", 400
+
         name = request.form.get("name", "")
         phone = request.form.get("phone", "")
         email = request.form.get("email", "")
         address = request.form.get("address", "")
         filter_size = request.form.get("filter_size", "")
-        quantity = int(request.form.get("quantity") or 1)
+        try:
+            quantity = int(request.form.get("quantity") or 1)
+        except (ValueError, TypeError):
+            return "Please enter a valid filter quantity.", 400
+
+        if not 1 <= quantity <= 100:
+            return "Please enter a quantity between 1 and 100.", 400
         frequency = request.form.get("frequency", "")
         notes = request.form.get("notes", "")
 
@@ -3967,8 +4036,8 @@ Notes:
         )
 
         stripe.api_key = os.environ.get("STRIPE_SECRET_KEY", "")
-        if not stripe.api_key:
-            return render_template("public_thank_you.html", message="Filter order saved, but payment is not configured yet.")
+        if True:  # Stripe checkout temporarily disabled
+            return render_template("public_thank_you.html", message="Your filter order has been received. Toucan HVAC will contact you to arrange payment.")
 
         unit_amount = int(os.environ.get("FILTER_PRICE_CENTS", "1200"))
         domain = os.environ.get("PUBLIC_SITE_URL", "https://toucanhvac.com")
@@ -4009,6 +4078,7 @@ Notes:
 
 @app.route("/filter-payment-success")
 def filter_payment_success():
+    return "Online payment confirmation is temporarily unavailable.", 503
     order_id = request.args.get("order_id", "")
 
     try:
