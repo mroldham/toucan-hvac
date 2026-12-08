@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+.page-tools { display: none !important; }
+.security-banner {
+    background: #087f83;
+    color: white;
+    padding: 22px;
+    border-radius: 16px;
+    margin-bottom: 20px;
+}
+.security-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+}
+.security-card {
+    background: white;
+    border: 1px solid #dce7e5;
+    border-radius: 14px;
+    padding: 18px;
+}
+.security-number {
+    font-size: 32px;
+    font-weight: bold;
+    color: #087f83;
+}
+.security-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+.security-table th,
+.security-table td {
+    padding: 10px;
+    text-align: left;
+    border-bottom: 1px solid #ddd;
+    overflow-wrap: anywhere;
+}
+.security-scroll {
+    overflow-x: auto;
+}
+.security-success { color: #16803d; font-weight: bold; }
+.security-warning { color: #b45309; font-weight: bold; }
+</style>
+
+<div class="security-banner">
+    <h1>Toucan Security Center</h1>
+    <p>Administrator Only — Security & Activity Monitoring</p>
+</div>
+
+<h2>Activity during the last 24 hours</h2>
+
+<div class="security-grid">
+    {% for item in counts %}
+    <div class="security-card">
+        <div class="security-number">{{ item.total }}</div>
+        <strong>{{ item.event_type | replace('_', ' ') | title }}</strong>
+        <p>{{ item.outcome | title }}</p>
+    </div>
+    {% else %}
+    <div class="security-card">
+        No security activity recorded yet.
+    </div>
+    {% endfor %}
+</div>
+
+<div class="security-card">
+    <h2>Recent Security Activity</h2>
+    <p>Latest 200 events — 90-day retention</p>
+    <p>All timestamps are currently UTC.</p>
+    <p>Reported visitor IP addresses are unverified.</p>
+
+    <div class="security-scroll">
+        <table class="security-table">
+            <thead>
+                <tr>
+                    <th>Date / Time</th>
+                    <th>Event</th>
+                    <th>Result</th>
+                    <th>Account</th>
+                    <th>Reported IP (Unverified)</th>
+                    <th>Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for event in events %}
+                <tr>
+                    <td>{{ event.created_at }}</td>
+                    <td>{{ event.event_type | replace('_', ' ') | title }}</td>
+                    <td>{{ event.outcome | title }}</td>
+                    <td>{{ event.account or '—' }}</td>
+                    <td>{{ event.reported_ip or 'Unavailable' }}</td>
+                    <td>{{ event.details or '—' }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6">No security events recorded yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% endblock %}

@@ -456,8 +456,14 @@ def login():
             session["user_id"] = user.id
             session["user_role"] = user.role
             session["user_email"] = user.email
+            record_event(
+                "login", "success", account=user.email
+            )
             flash("Logged in successfully.")
             return redirect(url_for("home"))
+        record_event(
+            "login", "failed", details="Invalid credentials"
+        )
         flash("Invalid email or password.")
     return render_template("login.html")
 
@@ -3917,9 +3923,11 @@ def public_request_service():
         error = validate_public_submission(request.form)
         if error:
             app.logger.warning("Public form rejected: %s", error)
+            record_event("service_request", "rejected", details=error)
             return error, 400
 
         if not request.form.get("problem", "").strip():
+            record_event("service_request", "rejected", details="Please describe your HVAC problem.")
             return "Please describe your HVAC problem.", 400
 
         conn = sqlite3.connect(public_db_path())
@@ -3938,6 +3946,8 @@ def public_request_service():
         ))
         conn.commit()
         conn.close()
+
+        record_event("service_request", "accepted")
 
         send_toucan_notification(
             "New Toucan HVAC Service Request",
@@ -3967,9 +3977,11 @@ def public_order_filters():
         error = validate_public_submission(request.form)
         if error:
             app.logger.warning("Public form rejected: %s", error)
+            record_event("filter_order", "rejected", details=error)
             return error, 400
 
         if not request.form.get("filter_size", "").strip():
+            record_event("filter_order", "rejected", details="Please enter your filter size.")
             return "Please enter your filter size.", 400
 
         name = request.form.get("name", "")
@@ -3980,9 +3992,11 @@ def public_order_filters():
         try:
             quantity = int(request.form.get("quantity") or 1)
         except (ValueError, TypeError):
+            record_event("filter_order", "rejected", details="Please enter a valid filter quantity.")
             return "Please enter a valid filter quantity.", 400
 
         if not 1 <= quantity <= 100:
+            record_event("filter_order", "rejected", details="Please enter a quantity between 1 and 100.")
             return "Please enter a quantity between 1 and 100.", 400
         frequency = request.form.get("frequency", "")
         notes = request.form.get("notes", "")
@@ -3997,6 +4011,8 @@ def public_order_filters():
         order_id = cur.lastrowid
         conn.commit()
         conn.close()
+
+        record_event("filter_order", "accepted")
 
         send_toucan_notification(
             "New Toucan HVAC Filter Order Started",
@@ -5058,6 +5074,18 @@ from modules.equipment_manager.scan_routes import (
 app.register_blueprint(
     create_scanner_blueprint(
         db,
+        login_required,
+        admin_required,
+        current_user
+    )
+)
+
+
+from modules.security_manager.activity import record_event
+from modules.security_manager.routes import create_blueprint as create_security_blueprint
+
+app.register_blueprint(
+    create_security_blueprint(
         login_required,
         admin_required,
         current_user
