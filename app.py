@@ -465,25 +465,7 @@ def login():
 
 @app.route("/admin/recover-login")
 def recover_login():
-    token = request.args.get("token", "")
-    expected = os.environ.get("ADMIN_RECOVERY_TOKEN", "")
-
-    if not expected or token != expected:
-        return "Unauthorized", 403
-
-    email = "stephen.oldham@me.com"
-    password = "swo4toucan"
-
-    user = User.query.filter_by(email=email).first()
-    if not user:
-        user = User(name="Stephen Oldham", email=email, role="admin")
-        db.session.add(user)
-
-    user.role = "admin"
-    user.set_password(password)
-    db.session.commit()
-
-    return "LOGIN REPAIRED"
+    return "Not found", 404
 
 
 @app.route("/logout")
@@ -4244,27 +4226,7 @@ def service_requests():
 # =========================
 @app.route("/setup-admin-now")
 def setup_admin_now():
-    secret = request.args.get("secret", "")
-    if secret != os.environ.get("SETUP_ADMIN_SECRET", ""):
-        return "Unauthorized", 403
-
-    email = os.environ.get("SETUP_ADMIN_EMAIL", "admin@toucanhvac.local")
-    password = os.environ.get("SETUP_ADMIN_PASSWORD", "ChangeMeNow123!")
-    name = os.environ.get("SETUP_ADMIN_NAME", "Stephen Oldham")
-
-    existing = User.query.filter_by(email=email).first()
-
-    if existing:
-        existing.name = name
-        existing.role = "admin"
-        existing.set_password(password)
-    else:
-        user = User(name=name, email=email, role="admin")
-        user.set_password(password)
-        db.session.add(user)
-
-    db.session.commit()
-    return "Admin user created or reset. You can log in now."
+    return "Not found", 404
 
 
 
@@ -4273,36 +4235,7 @@ def setup_admin_now():
 # =========================
 @app.route("/emergency-login-now")
 def emergency_login_now():
-    secret = request.args.get("secret", "")
-    if secret != os.environ.get("SETUP_ADMIN_SECRET", ""):
-        return "Unauthorized", 403
-
-    email = os.environ.get("SETUP_ADMIN_EMAIL", "admin@toucanhvac.local")
-    password = os.environ.get("SETUP_ADMIN_PASSWORD", "ChangeMeNow123!")
-    name = os.environ.get("SETUP_ADMIN_NAME", "Stephen Oldham")
-
-    user = User.query.filter_by(email=email).first()
-    if not user:
-        user = User(name=name, email=email, role="admin")
-        user.set_password(password)
-        db.session.add(user)
-        db.session.commit()
-    else:
-        user.name = name
-        user.role = "admin"
-        user.set_password(password)
-        db.session.commit()
-
-    session["user_id"] = user.id
-    session["email"] = user.email
-    session["role"] = "admin"
-
-    try:
-        login_user(user)
-    except Exception:
-        pass
-
-    return redirect("/dashboard")
+    return "Not found", 404
 
 
 
