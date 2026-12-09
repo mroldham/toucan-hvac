@@ -14,6 +14,12 @@
         <div class="master-buttons">
 
             <a class="invoice-btn teal"
+               href="{{ url_for('invoice_manager.edit_invoice', invoice_id=invoice.id) }}">
+                Edit Invoice
+            </a>
+
+
+            <a class="invoice-btn teal"
                target="_blank"
                href="/invoices/{{ invoice.id }}/pdf">
                 🖨 Print Invoice

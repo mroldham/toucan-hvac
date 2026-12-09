@@ -2115,6 +2115,19 @@ class ToucanInvoiceItem(db.Model):
     line_total = db.Column(db.Float, default=0)
 
 
+class InvoiceRevision(db.Model):
+    __tablename__ = "invoice_revision"
+
+    id = db.Column(db.Integer, primary_key=True)
+    invoice_id = db.Column(db.Integer, nullable=False, index=True)
+    actor_id = db.Column(db.Integer, nullable=False)
+    changed_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    reason = db.Column(db.String(500), nullable=False)
+    before_json = db.Column(db.Text, nullable=False)
+    after_json = db.Column(db.Text, nullable=False)
+
+
+
 
 @app.route("/invoice-center")
 @login_required
@@ -5249,6 +5262,23 @@ app.register_blueprint(
         Equipment,
         ServiceJob,
         ToucanInvoice,
+        login_required,
+        admin_required,
+        current_user
+    )
+)
+
+
+from modules.invoice_manager.routes import create_blueprint as create_invoice_blueprint
+
+app.register_blueprint(
+    create_invoice_blueprint(
+        db,
+        Customer,
+        Property,
+        ToucanInvoice,
+        ToucanInvoiceItem,
+        InvoiceRevision,
         login_required,
         admin_required,
         current_user

@@ -1,0 +1,299 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+.invoice-editor {
+    max-width: 850px;
+    margin: 20px auto;
+}
+.invoice-editor label {
+    display: block;
+    font-weight: bold;
+    margin-top: 12px;
+}
+.invoice-editor input,
+.invoice-editor select,
+.invoice-editor textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    font-size: 16px;
+    border: 1px solid #bddad7;
+    border-radius: 9px;
+    margin: 6px 0;
+}
+.edit-line {
+    background: #f0faf8;
+    border: 1px solid #d8e7e5;
+    padding: 14px;
+    border-radius: 12px;
+    margin: 12px 0;
+}
+.edit-amounts {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 12px;
+}
+.edit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 20px;
+}
+.edit-error {
+    background: #fee2e2;
+    color: #991b1b;
+    padding: 14px;
+    border-radius: 9px;
+}
+.edit-total {
+    background: #e1f7f4;
+    padding: 18px;
+    border-radius: 12px;
+    margin: 18px 0;
+    font-size: 22px;
+    font-weight: bold;
+    color: #075c60;
+}
+</style>
+
+<div class="card invoice-editor">
+
+    <h1>Edit Invoice #{{ invoice.invoice_number }}</h1>
+
+    <p>Correct invoice information without changing its original number.</p>
+
+    {% if error %}
+        <p class="edit-error" role="alert">{{ error }}</p>
+    {% endif %}
+
+    <form method="POST">
+
+        <input type="hidden" name="csrf_token"
+               value="{{ invoice_csrf_token() }}">
+
+        <input type="hidden" name="version"
+               value="{{ version }}">
+
+        <label for="edit-date">Invoice Date</label>
+        <input id="edit-date" type="date"
+               name="invoice_date"
+               value="{{ values.invoice_date }}" required>
+
+        <label for="edit-customer">Customer</label>
+        <select id="edit-customer" name="customer_id">
+            <option value="">Select customer</option>
+            {% for c in customers %}
+            <option value="{{ c.id }}"
+                {% if values.customer_id|string == c.id|string %}
+                    selected
+                {% endif %}>
+                {{ c.first_name }} {{ c.last_name }}
+                — {{ c.phone or '' }}
+            </option>
+            {% endfor %}
+        </select>
+
+        <label for="edit-property">Service Address</label>
+        <select id="edit-property" name="property_id">
+            <option value="">Select property</option>
+            {% for p in properties %}
+            <option value="{{ p.id }}"
+                    data-customer="{{ p.customer_id }}"
+                {% if values.property_id|string == p.id|string %}
+                    selected
+                {% endif %}>
+                {{ p.address or p.property_name }}
+            </option>
+            {% endfor %}
+        </select>
+
+        <label for="edit-status">Invoice Status</label>
+        <select id="edit-status" name="status" required>
+            {% if values.status not in statuses %}
+                <option value="" selected disabled>
+                    Select status
+                </option>
+            {% endif %}
+            {% for status in statuses %}
+            <option value="{{ status }}"
+                {% if values.status == status %}selected{% endif %}>
+                {{ status }}
+            </option>
+            {% endfor %}
+        </select>
+
+        <h2>Services</h2>
+
+        <div id="edit-items">
+
+            {% for item in values['items'] %}
+
+            <div class="edit-line">
+                <label>Service / Work Performed</label>
+                <textarea name="description[]"
+                          maxlength="255"
+                          rows="2">{{ item.description }}</textarea>
+
+                <div class="edit-amounts">
+                    <div>
+                        <label>Quantity</label>
+                        <input name="quantity[]" type="number"
+                               min="0.000001" step="any"
+                               value="{{ item.quantity }}" required>
+                    </div>
+
+                    <div>
+                        <label>Amount per unit ($)</label>
+                        <input name="unit_price[]" type="number"
+                               min="0" step="any"
+                               value="{{ item.unit_price }}" required>
+                    </div>
+                </div>
+
+                <button type="button"
+                        onclick="removeLine(this)">
+                    Remove Line
+                </button>
+            </div>
+
+            {% endfor %}
+
+        </div>
+
+        <button type="button" onclick="addLine()">
+            + Add Service Line
+        </button>
+
+        <template id="line-template">
+            <div class="edit-line">
+                <label>Service / Work Performed</label>
+                <textarea name="description[]"
+                          maxlength="255" rows="2"></textarea>
+
+                <div class="edit-amounts">
+                    <div>
+                        <label>Quantity</label>
+                        <input name="quantity[]" type="number"
+                               min="0.000001" step="any"
+                               value="1" required>
+                    </div>
+                    <div>
+                        <label>Amount per unit ($)</label>
+                        <input name="unit_price[]" type="number"
+                               min="0" step="any"
+                               value="0.00" required>
+                    </div>
+                </div>
+
+                <button type="button" onclick="removeLine(this)">
+                    Remove Line
+                </button>
+            </div>
+        </template>
+
+        <label for="edit-tax">Tax Rate (%)</label>
+        <input id="edit-tax" name="tax_rate"
+               type="number" min="0" max="100"
+               step="any" value="{{ values.tax_rate }}" required>
+
+        <label for="edit-notes">Notes</label>
+        <textarea id="edit-notes" name="notes"
+                  rows="4"
+                  maxlength="10000">{{ values.notes }}</textarea>
+
+        <div class="edit-total">
+            Estimated Total: $<span id="edit-total">0.00</span>
+        </div>
+
+        <div class="edit-actions">
+            <button class="action-btn gold" type="submit">
+                Save Changes
+            </button>
+
+            <a class="action-btn"
+               href="{{ url_for('toucan_invoice_detail', invoice_id=invoice.id) }}">
+                Cancel
+            </a>
+        </div>
+
+    </form>
+
+</div>
+
+<script>
+function updateTotal() {
+    let subtotal = 0;
+
+    document.querySelectorAll(".edit-line").forEach(line => {
+        const desc = line.querySelector('[name="description[]"]').value;
+
+        if (!desc.trim()) return;
+
+        const qty = Number(
+            line.querySelector('[name="quantity[]"]').value
+        ) || 0;
+
+        const price = Number(
+            line.querySelector('[name="unit_price[]"]').value
+        ) || 0;
+
+        subtotal += Math.round(qty * price * 100) / 100;
+    });
+
+    const tax = Number(
+        document.getElementById("edit-tax").value
+    ) || 0;
+
+    document.getElementById("edit-total").textContent =
+        (subtotal + Math.round(subtotal * tax) / 100).toFixed(2);
+}
+
+function addLine() {
+    const container = document.getElementById("edit-items");
+
+    if (container.children.length >= 100) return;
+
+    container.appendChild(
+        document.getElementById("line-template")
+                .content.cloneNode(true)
+    );
+
+    updateTotal();
+}
+
+function removeLine(button) {
+    button.closest(".edit-line").remove();
+    updateTotal();
+}
+
+function filterProperties() {
+    const customer = document.getElementById("edit-customer").value;
+    const property = document.getElementById("edit-property");
+
+    Array.from(property.options).forEach(option => {
+        const allowed = !option.value ||
+                        option.dataset.customer === customer;
+
+        option.hidden = !allowed;
+        option.disabled = !allowed;
+
+        if (!allowed && option.selected) {
+            property.value = "";
+        }
+    });
+}
+
+document.getElementById("edit-customer").addEventListener(
+    "change", filterProperties
+);
+
+document.querySelector(".invoice-editor form").addEventListener(
+    "input", updateTotal
+);
+
+filterProperties();
+updateTotal();
+</script>
+
+{% endblock %}
