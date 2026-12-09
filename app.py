@@ -595,7 +595,10 @@ def create_customer():
     db.session.add(customer)
     db.session.commit()
     flash("Customer created.")
-    return redirect(url_for("customers"))
+    return redirect(url_for(
+        "customer_detail",
+        customer_id=customer.id
+    ))
 
     customer = Customer(
         first_name=first_name,

@@ -10,9 +10,29 @@
     <input name="property_name" placeholder="Home, Shop, Rental, Lake House" required>
 
     <label>Property Address</label>
-    <input name="address" placeholder="Street, city, state, zip" required>
+    <input id="service-address" name="address" placeholder="Street, city, state, zip" required>
 
-    <button type="submit">Save Property</button>
+
+    {% if customer.mailing_address %}
+    <button type="button"
+            class="action-btn"
+            id="copy-mailing-address"
+            data-address="{{ customer.mailing_address }}">
+        Use Customer Mailing Address
+    </button>
+
+    <script>
+    document.getElementById(
+        "copy-mailing-address"
+    ).addEventListener("click", function () {
+        document.getElementById(
+            "service-address"
+        ).value = this.dataset.address;
+    });
+    </script>
+    {% endif %}
+
+<button type="submit">Save Property</button>
   </form>
 
   <div class="action-bar">

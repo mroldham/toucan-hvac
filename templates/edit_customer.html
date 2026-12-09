@@ -12,10 +12,10 @@
     <input name="last_name" value="{{ customer.last_name or '' }}" required>
 
     <label>Phone</label>
-    <input name="phone" value="{{ customer.phone or '' }}">
+    <input type="tel" autocomplete="tel" name="phone" value="{{ customer.phone or '' }}">
 
     <label>Email</label>
-    <input name="email" value="{{ customer.email or '' }}">
+    <input type="email" autocomplete="email" name="email" value="{{ customer.email or '' }}">
 
     <label>Mailing Address</label>
     <textarea name="mailing_address" placeholder="Mailing address">{{ customer.mailing_address or '' }}</textarea>

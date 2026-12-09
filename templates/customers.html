@@ -10,28 +10,40 @@
   <a class="action-btn" href="/customers/archived">Archived Customers</a>
 </div>
 
-<div class="card">
-  <h2>Add New Customer</h2>
+
+<div class="card" style="padding:16px;">
+    <label for="customerSearch">
+        <strong>Find Customer</strong>
+    </label>
+<input id="customerSearch"
+         class="search-box"
+         placeholder="Search customers by name, phone, or email..."
+         onkeyup="searchCustomers()">
+</div>
+<details class="card customer-add-section">
+  <summary style="cursor:pointer;font-size:22px;font-weight:800;color:#087f80;">
+      + Add New Customer
+  </summary>
 
   <form method="POST" action="/customers/new" class="form-card customer-form-grid">
     <div>
       <label>First Name</label>
-      <input name="first_name" required>
+      <input name="first_name" autocomplete="given-name" required>
     </div>
 
     <div>
       <label>Last Name</label>
-      <input name="last_name" required>
+      <input name="last_name" autocomplete="family-name" required>
     </div>
 
     <div>
       <label>Phone</label>
-      <input name="phone">
+      <input type="tel" name="phone" autocomplete="tel">
     </div>
 
     <div>
       <label>Email</label>
-      <input name="email">
+      <input type="email" name="email" autocomplete="email">
     </div>
 
     <div class="full-width">
@@ -48,7 +60,7 @@
       <button class="action-btn gold" type="submit">+ Add Customer</button>
     </div>
   </form>
-</div>
+</details>
 
 <div class="card">
   <div class="section-header">
@@ -58,10 +70,7 @@
     </div>
   </div>
 
-  <input id="customerSearch"
-         class="search-box"
-         placeholder="Search customers by name, phone, or email..."
-         onkeyup="searchCustomers()">
+
 
   <div class="customer-card-list" id="customerTable">
 
