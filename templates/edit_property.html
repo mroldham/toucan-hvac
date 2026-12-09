@@ -15,7 +15,20 @@
     <label>Address</label>
     <input type="text" name="address" value="{{ property.address }}" required>
 
-    <button type="submit">Save Property</button>
+
+    <label>Access Instructions (Optional)</label>
+    <textarea name="access_instructions"
+              rows="2"
+              maxlength="10000"
+              placeholder="Entrance or equipment access instructions">{{ property.access_instructions or '' }}</textarea>
+
+    <label>Property Notes (Optional)</label>
+    <textarea name="notes"
+              rows="3"
+              maxlength="10000"
+              placeholder="Equipment locations and useful property information">{{ property.notes or '' }}</textarea>
+
+<button type="submit">Save Property</button>
     <a class="button" href="{{ url_for('property_detail', property_id=property.id) }}">Cancel</a>
   </form>
 </div>

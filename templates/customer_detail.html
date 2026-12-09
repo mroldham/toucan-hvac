@@ -55,6 +55,30 @@
   <h1>{{ customer.first_name }} {{ customer.last_name }}</h1>
 
   <p><b>Phone:</b> {{ customer.phone }}</p>
+{% if customer.company_name %}
+    <p><b>Company:</b> {{ customer.company_name }}</p>
+{% endif %}
+
+{% if customer.secondary_phone %}
+    <p>
+        <b>Secondary Phone:</b>
+        <a href="tel:{{ customer.secondary_phone }}">
+            {{ customer.secondary_phone }}
+        </a>
+    </p>
+{% endif %}
+
+{% if customer.notes %}
+    <div style="background:#eef9f8;
+                border-radius:12px;
+                padding:14px;
+                margin:12px 0;">
+        <strong>Customer Notes</strong>
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ customer.notes }}</p>
+    </div>
+{% endif %}
+
+
   <p><b>Email:</b> {{ customer.email }}</p>
   <p><b>Mailing Address:</b> {{ customer.mailing_address if customer.mailing_address is defined else "" }}</p>
 

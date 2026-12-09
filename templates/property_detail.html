@@ -7,6 +7,27 @@
   <h1>{{ property.property_name }}</h1>
 
   <p><b>Address:</b> {{ property.address }}</p>
+{% if property.access_instructions %}
+    <div style="background:#fff5df;
+                border-radius:12px;
+                padding:14px;
+                margin:12px 0;">
+        <strong>Access Instructions</strong>
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ property.access_instructions }}</p>
+    </div>
+{% endif %}
+
+{% if property.notes %}
+    <div style="background:#eef9f8;
+                border-radius:12px;
+                padding:14px;
+                margin:12px 0;">
+        <strong>Property Notes</strong>
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ property.notes }}</p>
+    </div>
+{% endif %}
+
+
 
   <div class="action-row">
     <a class="action-btn gold" href="{{ url_for('edit_property', property_id=property.id) }}">Edit Property</a>

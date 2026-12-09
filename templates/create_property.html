@@ -5,7 +5,38 @@
   <form method="post">
     <input name="property_name" placeholder="Property name" required>
     <input name="address" placeholder="Street address" required>
-    <button class="primary-btn" type="submit">Save Property</button>
+{% if customer.mailing_address %}
+<button type="button"
+        class="action-btn"
+        id="copy-customer-address"
+        data-address="{{ customer.mailing_address }}">
+    Use Customer Mailing Address
+</button>
+
+<script>
+document.getElementById(
+    "copy-customer-address"
+).addEventListener("click", function () {
+    this.form.elements.namedItem("address").value =
+        this.dataset.address;
+});
+</script>
+{% endif %}
+
+
+    <label>Access Instructions (Optional)</label>
+    <textarea name="access_instructions"
+              rows="2"
+              maxlength="10000"
+              placeholder="Entrance or equipment access instructions"></textarea>
+
+    <label>Property Notes (Optional)</label>
+    <textarea name="notes"
+              rows="3"
+              maxlength="10000"
+              placeholder="Equipment locations and useful property information"></textarea>
+
+<button class="primary-btn" type="submit">Save Property</button>
   </form>
 </section>
 {% endblock %}

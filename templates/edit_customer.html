@@ -20,7 +20,32 @@
     <label>Mailing Address</label>
     <textarea name="mailing_address" placeholder="Mailing address">{{ customer.mailing_address or '' }}</textarea>
 
-    <label>Birthday</label>
+
+    <div>
+        <label>Company Name (Optional)</label>
+        <input name="company_name"
+               maxlength="150"
+               autocomplete="organization"
+               value="{{ customer.company_name or '' }}">
+    </div>
+
+    <div>
+        <label>Secondary Phone (Optional)</label>
+        <input type="tel"
+               name="secondary_phone"
+               maxlength="50"
+               value="{{ customer.secondary_phone or '' }}">
+    </div>
+
+    <div class="full-width">
+        <label>Customer Notes (Optional)</label>
+        <textarea name="notes"
+                  rows="3"
+                  maxlength="10000"
+                  placeholder="Customer preferences or special instructions">{{ customer.notes or '' }}</textarea>
+    </div>
+
+<label>Birthday</label>
     <input type="date" name="birthday" value="{{ customer.birthday or '' }}">
 
     <button class="action-btn gold" type="submit">Save Customer</button>

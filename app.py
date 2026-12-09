@@ -111,6 +111,9 @@ class Customer(db.Model):
     first_name = db.Column(db.String(120), nullable=False)
     last_name = db.Column(db.String(120), nullable=False)
     phone = db.Column(db.String(50))
+    company_name = db.Column(db.String(150))
+    secondary_phone = db.Column(db.String(50))
+    notes = db.Column(db.Text)
     email = db.Column(db.String(120))
     mailing_address = db.Column(db.String(255))
     birthday = db.Column(db.String(20))
@@ -154,6 +157,8 @@ class Property(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     property_name = db.Column(db.String(120), nullable=False)
     address = db.Column(db.String(200), nullable=False)
+    access_instructions = db.Column(db.Text)
+    notes = db.Column(db.Text)
     latitude = db.Column(db.Float)
     longitude = db.Column(db.Float)
     customer_id = db.Column(db.Integer, db.ForeignKey("customer.id"), nullable=False)
@@ -592,6 +597,18 @@ def create_customer():
         mailing_address=mailing_address,
         birthday=birthday
     )
+    customer.company_name = request.form.get(
+        "company_name", ""
+    ).strip()[:150]
+
+    customer.secondary_phone = request.form.get(
+        "secondary_phone", ""
+    ).strip()[:50]
+
+    customer.notes = request.form.get(
+        "notes", ""
+    ).strip()[:10000]
+
     db.session.add(customer)
     db.session.commit()
     flash("Customer created.")
@@ -797,10 +814,18 @@ def create_property(customer_id):
             address=address,
             customer_id=customer.id
         )
+        prop.access_instructions = request.form.get(
+            "access_instructions", ""
+        ).strip()[:10000]
+
+        prop.notes = request.form.get(
+            "notes", ""
+        ).strip()[:10000]
+
         db.session.add(prop)
         db.session.commit()
         flash("Property added.")
-        return redirect(url_for("customer_detail", customer_id=customer.id))
+        return redirect(url_for("property_detail", property_id=prop.id))
 
     return render_template("create_property.html", user=current_user(), customer=customer)
 
@@ -851,6 +876,7 @@ def edit_property(property_id):
     customer = Customer.query.get(prop.customer_id) if prop.customer_id else None
 
     if request.method == "POST":
+        previous_address = (prop.address or "").strip()
         prop.property_name = request.form.get("property_name", "").strip()
         prop.address = request.form.get("address", "").strip()
 
@@ -858,8 +884,17 @@ def edit_property(property_id):
             flash("Property name and address are required.")
             return redirect(url_for("edit_property", property_id=prop.id))
 
-        prop.latitude = None
-        prop.longitude = None
+        if previous_address != prop.address:
+            prop.latitude = None
+            prop.longitude = None
+
+        for field in ("access_instructions", "notes"):
+            if field in request.form:
+                setattr(
+                    prop,
+                    field,
+                    request.form[field].strip()[:10000]
+                )
 
         db.session.commit()
         flash("Property updated.")
@@ -1209,6 +1244,18 @@ def edit_customer(customer_id):
         customer.email = request.form.get("email", "").strip()
         customer.mailing_address = request.form.get("mailing_address", "").strip()
         customer.birthday = request.form.get("birthday", "").strip()
+
+        for field, limit in (
+            ("company_name", 150),
+            ("secondary_phone", 50),
+            ("notes", 10000)
+        ):
+            if field in request.form:
+                setattr(
+                    customer,
+                    field,
+                    request.form[field].strip()[:limit]
+                )
 
         db.session.commit()
         flash("Customer updated.")

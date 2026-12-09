@@ -17,7 +17,7 @@
     </label>
 <input id="customerSearch"
          class="search-box"
-         placeholder="Search customers by name, phone, or email..."
+         placeholder="Search name, company, phone or email..."
          onkeyup="searchCustomers()">
 </div>
 <details class="card customer-add-section">
@@ -51,7 +51,32 @@
       <input name="mailing_address" placeholder="Mailing address for customer">
     </div>
 
+
     <div>
+        <label>Company Name (Optional)</label>
+        <input name="company_name"
+               maxlength="150"
+               autocomplete="organization"
+               value="">
+    </div>
+
+    <div>
+        <label>Secondary Phone (Optional)</label>
+        <input type="tel"
+               name="secondary_phone"
+               maxlength="50"
+               value="">
+    </div>
+
+    <div class="full-width">
+        <label>Customer Notes (Optional)</label>
+        <textarea name="notes"
+                  rows="3"
+                  maxlength="10000"
+                  placeholder="Customer preferences or special instructions"></textarea>
+    </div>
+
+<div>
       <label>Birthday</label>
       <input type="date" name="birthday">
     </div>
@@ -80,8 +105,16 @@
 
       <div class="customer-main">
         <h3>{{ customer.first_name }} {{ customer.last_name }}</h3>
+        {% if customer.company_name %}
+            <p><b>Company:</b> {{ customer.company_name }}</p>
+        {% endif %}
+
 
         <p><b>Phone:</b> {{ customer.phone or "—" }}</p>
+        {% if customer.secondary_phone %}
+            <p><b>Secondary:</b> {{ customer.secondary_phone }}</p>
+        {% endif %}
+
         <p><b>Email:</b> {{ customer.email or "—" }}</p>
         <p><b>Photos:</b>
     {{ photo_counts.get(customer.id, 0) }}

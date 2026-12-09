@@ -34,6 +34,8 @@ def create_blueprint(
         conditions = [
             name_match(q),
             match(Customer.phone, q),
+            match(Customer.secondary_phone, q),
+            match(Customer.company_name, q),
             match(Customer.email, q),
             match(Customer.mailing_address, q)
         ]
@@ -41,10 +43,14 @@ def create_blueprint(
         if len(digits) >= 7 and re.fullmatch(
             r"[\d\s()+.-]+", q
         ):
-            phone = Customer.phone
-            for char in (" ", "-", "(", ")", "+", "."):
-                phone = func.replace(phone, char, "")
-            conditions.append(match(phone, digits))
+            for column in (
+                Customer.phone,
+                Customer.secondary_phone
+            ):
+                phone = column
+                for char in (" ", "-", "(", ")", "+", "."):
+                    phone = func.replace(phone, char, "")
+                conditions.append(match(phone, digits))
         return or_(*conditions)
 
     def customer_name(customer):
