@@ -308,9 +308,13 @@
                     <td>
                         <span class="ic-status
                             {% if status == 'paid' %}ic-paid
-                            {% elif status in ['unpaid','sent','open','overdue'] %}ic-unpaid
+                            {% elif status in ['unpaid','sent','open','overdue','past due'] %}ic-unpaid
                             {% endif %}">
+                            {% if status in ['unpaid','sent','open','overdue','past due'] %}
+                            Unpaid
+                            {% else %}
                             {{ inv.status or "Unspecified" }}
+                            {% endif %}
                         </span>
                     </td>
                     <td>${{ "{:,.2f}".format(inv.total or 0) }}</td>

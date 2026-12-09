@@ -2176,7 +2176,7 @@ def new_toucan_invoice():
             property_id=request.form.get("property_id") or None,
             invoice_number=generate_invoice_number(),
             invoice_date=request.form.get("invoice_date"),
-            status=request.form.get("status") or "Draft",
+            status=request.form.get("status") or "Unpaid",
             notes=request.form.get("notes")
         )
         db.session.add(invoice)
@@ -2238,7 +2238,7 @@ def invoice_from_job(job_id):
             job_id=job.id,
             invoice_number=generate_invoice_number(),
             invoice_date=request.form.get("invoice_date"),
-            status=request.form.get("status") or "Draft",
+            status=request.form.get("status") or "Unpaid",
             notes=request.form.get("notes")
         )
         db.session.add(invoice)
@@ -2369,15 +2369,64 @@ def toucan_invoice_detail(invoice_id):
 
 
 
-@app.route("/invoice-center/<int:invoice_id>/mark-paid")
+@app.route("/invoice-center/<int:invoice_id>/status", methods=["POST"])
 @login_required
 @admin_required
-def mark_invoice_paid(invoice_id):
+def update_invoice_status(invoice_id):
+    import secrets
+    from flask import abort
+
+    expected = session.get("invoice_csrf_token", "")
+    supplied = request.form.get("csrf_token", "")
+
+    if not expected or not supplied:
+        abort(403)
+
+    if not supplied.isascii():
+        abort(403)
+
+    if not secrets.compare_digest(expected, supplied):
+        abort(403)
+
+    status = request.form.get("status", "").strip()
+
+    if status not in {"Draft", "Unpaid", "Paid", "Void"}:
+        abort(400)
+
     invoice = ToucanInvoice.query.get_or_404(invoice_id)
-    invoice.status = "Paid"
-    db.session.commit()
-    flash("Invoice marked as paid.")
-    return redirect(url_for("toucan_invoice_detail", invoice_id=invoice.id))
+    previous = invoice.status
+
+    invoice.status = status
+
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+    app.logger.info(
+        "Invoice status updated: invoice_id=%s actor_id=%s old=%r new=%r",
+        invoice.id, current_user().id, previous, status
+    )
+
+    flash("Invoice status updated to " + status + ".")
+
+    return redirect(
+        url_for("toucan_invoice_detail", invoice_id=invoice.id)
+    )
+
+
+@app.context_processor
+def invoice_security_context():
+    import secrets
+
+    def invoice_csrf_token():
+        if not session.get("invoice_csrf_token"):
+            session["invoice_csrf_token"] = secrets.token_urlsafe(32)
+        return session["invoice_csrf_token"]
+
+    return {"invoice_csrf_token": invoice_csrf_token}
+
 
 
 

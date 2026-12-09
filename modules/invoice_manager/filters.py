@@ -75,7 +75,7 @@ def filter_invoices(invoices, customers, properties,
         results.append(inv)
 
     paid_statuses = {"paid"}
-    unpaid_statuses = {"unpaid", "sent", "open", "overdue"}
+    unpaid_statuses = {"unpaid", "sent", "open", "overdue", "past due"}
     draft_statuses = {"draft"}
 
     buckets = {

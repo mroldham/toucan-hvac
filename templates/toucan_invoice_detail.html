@@ -37,10 +37,57 @@
                 Download JPG
             </a>
 
-            <a class="invoice-btn teal"
-               href="/invoice-center/{{ invoice.id }}/mark-paid">
-                Mark Paid
-            </a>
+
+<form method="POST"
+      action="{{ url_for('update_invoice_status', invoice_id=invoice.id) }}"
+      class="no-print"
+      style="display:flex; flex-wrap:wrap; align-items:center; gap:10px; width:100%;">
+
+    <input type="hidden" name="csrf_token"
+           value="{{ invoice_csrf_token() }}">
+
+    {% set existing = (invoice.status or '')|lower|trim %}
+
+    {% if existing in ['sent','past due','open','overdue','unpaid'] %}
+        {% set selected = 'Unpaid' %}
+    {% elif existing == 'paid' %}
+        {% set selected = 'Paid' %}
+    {% elif existing == 'void' %}
+        {% set selected = 'Void' %}
+    {% elif existing == 'draft' %}
+        {% set selected = 'Draft' %}
+    {% else %}
+        {% set selected = '' %}
+    {% endif %}
+
+    <label for="invoice-status">
+        Invoice Status
+    </label>
+
+    <select id="invoice-status" name="status" required
+            style="min-height:44px; border-radius:10px; padding:8px;">
+
+        {% if not selected %}
+        <option value="" selected disabled>
+            Select status
+        </option>
+        {% endif %}
+
+        {% for status in ['Draft','Unpaid','Paid','Void'] %}
+        <option value="{{ status }}"
+                {% if selected == status %}selected{% endif %}>
+            {{ status }}
+        </option>
+        {% endfor %}
+
+    </select>
+
+    <button class="invoice-btn orange" type="submit">
+        Save Status
+    </button>
+
+</form>
+
 
         </div>
     </div>
