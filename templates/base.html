@@ -94,6 +94,7 @@
     <input type="search"
            name="q"
            aria-label="Universal Toucan Search"
+           value="{{ q|default('') if request.endpoint == 'search_manager.search' else '' }}"
            placeholder="Search names, addresses, invoices..."
            minlength="2"
            maxlength="150"

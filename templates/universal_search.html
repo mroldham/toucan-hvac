@@ -111,25 +111,10 @@
 <div class="tsearch-page">
 
     <div class="tsearch-heading">
-        <h1>Toucan Search</h1>
+        <h1>{% if q %}Search results for "{{ q }}"{% else %}Toucan Search{% endif %}</h1>
         <p>Find customers, properties, invoices, jobs and equipment.</p>
 
-        <form class="tsearch-form"
-              method="GET"
-              action="{{ url_for('search_manager.search') }}">
 
-            <input type="search"
-                   name="q"
-                   aria-label="Search business records"
-                   placeholder="Name, address, invoice number, date..."
-                   value="{{ q }}"
-                   maxlength="150"
-                   minlength="2"
-                   required>
-
-            <button type="submit">Search</button>
-
-        </form>
     </div>
 
     {% if q|length >= 2 %}
