@@ -1,6 +1,56 @@
 {% extends "base.html" %}
 {% block content %}
 
+<style>
+.cc-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 12px;
+}
+.cc-summary > div {
+    background: #eef9f8;
+    border: 1px solid #cee6e3;
+    border-radius: 14px;
+    padding: 16px;
+}
+.cc-summary span {
+    display: block;
+    margin-bottom: 8px;
+}
+.cc-summary strong {
+    font-size: 25px;
+    color: #087f80;
+}
+.cc-section > summary {
+    cursor: pointer;
+    font-size: 21px;
+    font-weight: 800;
+    color: #075957;
+    padding: 8px 0;
+}
+.cc-section-body {
+    margin-top: 18px;
+    overflow-x: auto;
+}
+.cc-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+@media (max-width: 600px) {
+    .cc-summary {
+        grid-template-columns: 1fr;
+    }
+    .cc-actions .action-btn {
+        flex: 1 1 auto;
+        text-align: center;
+    }
+}
+</style>
+
+
+
 <div class="card">
   <h1>{{ customer.first_name }} {{ customer.last_name }}</h1>
 
@@ -14,21 +64,71 @@
       <a class="action-btn gold" href="tel:{{ customer.phone }}">Call Customer</a>
       <a class="action-btn gold" href="sms:{{ customer.phone }}">Text Customer</a>
     {% endif %}
+
+    {% if customer.email %}
+      <a class="action-btn gold"
+         href="mailto:{{ customer.email | urlencode }}">Email Customer</a>
+    {% endif %}
     <a class="action-btn" href="/customers/{{ customer.id }}/add-property">+ Add Property</a>
     <a class="action-btn" href="/service-jobs/new">+ Add Job</a>
     {% if is_admin %}<a class="action-btn" href="/invoice-center/new">+ Create Invoice</a>{% endif %}
     <a class="action-btn" href="/customers">Back to Customers</a>
-  
+
 <p><strong>Birthday:</strong>
 {{ customer.birthday or 'Not Set' }}</p>
 
 </div>
 </div>
 
+
+{% if is_admin %}
+{% set money = namespace(paid=0, unpaid=0, draft=0) %}
+
+{% for inv in invoices %}
+    {% set status = (inv.status or '') | lower | trim %}
+    {% if status == 'paid' %}
+        {% set money.paid = money.paid + (inv.total or 0) %}
+    {% elif status in ['unpaid','sent','open','overdue','past due'] %}
+        {% set money.unpaid = money.unpaid + (inv.total or 0) %}
+    {% elif status == 'draft' %}
+        {% set money.draft = money.draft + (inv.total or 0) %}
+    {% endif %}
+{% endfor %}
+
+<div class="card">
+    <h2>Customer Account</h2>
+
+    <div class="cc-summary">
+        <div>
+            <span>Total Invoiced</span>
+            <strong>${{ "%.2f"|format(money.paid + money.unpaid) }}</strong>
+        </div>
+
+        <div>
+            <span>Paid</span>
+            <strong style="color:#087a3c">
+                ${{ "%.2f"|format(money.paid) }}
+            </strong>
+        </div>
+
+        <div>
+            <span>Outstanding</span>
+            <strong style="color:#b45309">
+                ${{ "%.2f"|format(money.unpaid) }}
+            </strong>
+        </div>
+    </div>
+
+    {% if money.draft %}
+        <p>Draft invoices: ${{ "%.2f"|format(money.draft) }}</p>
+    {% endif %}
+</div>
+{% endif %}
+
 <div class="card">
   <div class="section-heading-row">
     <div>
-      <h2>Properties & Equipment</h2>
+      <h2>Properties & Equipment ({{ properties | length }})</h2>
       <p class="muted-text">Open a property to view equipment, photos, map links, and service history.</p>
     </div>
     <a class="action-btn gold" href="/customers/{{ customer.id }}/add-property">+ Add Property</a>
@@ -68,7 +168,17 @@
               {% if eq.condenser_model or eq.condenser_serial %}
                 <span>Condenser: {{ eq.condenser_model or "—" }} / {{ eq.condenser_serial or "—" }}</span>
               {% endif %}
-              <a href="/ui/equipment/{{ eq.id }}/edit">Edit</a>
+
+    <span>Refrigerant: {{ eq.refrigerant_type or "Not recorded" }}</span>
+
+    <div class="cc-actions">
+      <a class="action-btn"
+         href="/equipment/{{ eq.id }}">Open Equipment</a>
+
+      <a class="action-btn gold"
+         href="/ui/equipment/{{ eq.id }}/edit">Edit</a>
+    </div>
+
             </div>
           {% else %}
             <p class="muted-text">No equipment for this property yet.</p>
@@ -85,8 +195,10 @@
   </div>
 </div>
 
-<div class="card">
-  <h2>Jobs / Service History</h2>
+<details class="card cc-section">
+<summary>Jobs / Service History ({{ jobs | length }})</summary>
+<div class="cc-section-body">
+
 
   <table>
     <tr>
@@ -110,10 +222,13 @@
     {% endfor %}
   </table>
 </div>
+</details>
 
 {% if is_admin %}
-<div class="card">
-  <h2>Invoices</h2>
+<details class="card cc-section">
+<summary>Invoices ({{ invoices | length }})</summary>
+<div class="cc-section-body">
+
 
   <table>
     <tr>
@@ -137,11 +252,14 @@
     {% endfor %}
   </table>
 </div>
+</details>
 
 
 
-<div class="card">
-  <h2>⭐ VIP Customer Score</h2>
+<details class="card cc-section">
+<summary>⭐ VIP Customer Score</summary>
+<div class="cc-section-body">
+
 
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:16px 0;">
     <div style="background:#f8ffff;border:1px solid #dceeee;border-radius:16px;padding:14px;">
@@ -179,9 +297,12 @@
     VIP Score helps identify your best customers based on revenue, invoice history, Filter Club membership, and customer age.
   </p>
 </div>
+</details>
 
-<div class="card">
-  <h2>🦜 Customer Value & Filter Club</h2>
+<details class="card cc-section">
+<summary>🦜 Customer Value & Filter Club</summary>
+<div class="cc-section-body">
+
 
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:16px 0;">
     <div style="background:#f8ffff;border:1px solid #dceeee;border-radius:16px;padding:14px;">
@@ -250,6 +371,7 @@
     <a class="action-btn" href="/reports/filter-club">Open Filter Club Report</a>
   </form>
 </div>
+</details>
 
 {% endif %}
 {% endblock %}
