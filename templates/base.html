@@ -336,24 +336,7 @@
     {% endwith %}
 
     
-<div class="page-tools">
-  <button onclick="window.print()">🖨 Print</button>
-  <button onclick="emailPage()">📧 Email</button>
-  <button onclick="textPage()">📱 Text</button>
-</div>
 
-<script>
-function emailPage() {
-  const subject = encodeURIComponent("Toucan HVAC Info");
-  const body = encodeURIComponent(document.body.innerText);
-  window.location.href = "mailto:?subject=" + subject + "&body=" + body;
-}
-
-function textPage() {
-  const body = encodeURIComponent(document.body.innerText.substring(0, 500));
-  window.location.href = "sms:&body=" + body;
-}
-</script>
 
 {% block content %}{% endblock %}
   </main>
