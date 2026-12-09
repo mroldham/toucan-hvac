@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+.qs-page {
+    max-width: 800px;
+    margin: auto;
+}
+.qs-context {
+    padding: 16px;
+    background: #eef9f8;
+    border: 1px solid #cee6e3;
+    border-radius: 14px;
+    margin-bottom: 20px;
+}
+.qs-component {
+    width: 100%;
+    min-height: 48px;
+    font-size: 16px;
+    margin: 8px 0 20px;
+}
+.qs-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+.qs-button {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: #149e99;
+    color: white;
+    min-height: 135px;
+    border-radius: 16px;
+    padding: 18px;
+    cursor: pointer;
+    text-align: center;
+    box-sizing: border-box;
+    font-size: 19px;
+    font-weight: bold;
+}
+.qs-button span {
+    font-size: 38px;
+    margin-bottom: 10px;
+}
+.qs-button:focus-within {
+    outline: 3px solid #ffa516;
+}
+.qs-file {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+.qs-preview {
+    display: block;
+    max-width: 100%;
+    max-height: 380px;
+    object-fit: contain;
+    margin: 18px auto;
+    border-radius: 12px;
+}
+.qs-submit {
+    width: 100%;
+    margin-top: 18px;
+    min-height: 54px;
+    font-size: 18px;
+}
+.qs-submit:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+.qs-note {
+    color: #536b70;
+    font-size: 14px;
+    line-height: 1.5;
+}
+@media (max-width: 480px) {
+    .qs-grid {
+        grid-template-columns: 1fr;
+    }
+    .qs-button {
+        min-height: 110px;
+    }
+}
+</style>
+
+<div class="card qs-page">
+
+    <h1>AI Nameplate Scan</h1>
+
+    <div class="qs-context">
+        <strong>{{ unit.unit_name }}</strong>
+        <p>{{ property.property_name }}</p>
+        <p>{{ property.address }}</p>
+    </div>
+
+    <form method="POST"
+          enctype="multipart/form-data"
+          id="quick-scan-form">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf }}">
+
+        <label for="component">
+            <strong>Which component are you scanning?</strong>
+        </label>
+
+        <select name="component"
+                id="component"
+                class="qs-component"
+                required>
+
+            <option value="" disabled selected>
+                Select equipment component
+            </option>
+
+            {% for component in components %}
+            <option value="{{ component }}">
+                {{ {
+                    'condenser': 'Condenser / Outdoor Unit',
+                    'evaporator': 'Evaporator Coil',
+                    'furnace': 'Furnace',
+                    'air_handler': 'Air Handler',
+                    'heat_pump': 'Heat Pump'
+                }.get(component, component) }}
+            </option>
+            {% endfor %}
+
+        </select>
+
+        <div class="qs-grid">
+
+            <label class="qs-button">
+
+                <span>📷</span>
+
+                Take Photo
+
+                <input type="file"
+                       class="qs-file"
+                       id="camera-photo"
+                       name="camera_photo"
+                       accept="image/*"
+                       capture="environment">
+
+            </label>
+
+            <label class="qs-button">
+
+                <span>🖼️</span>
+
+                Choose Photo
+
+                <input type="file"
+                       class="qs-file"
+                       id="library-photo"
+                       name="library_photo"
+                       accept="image/*">
+
+            </label>
+
+        </div>
+
+        <p id="qs-filename" aria-live="polite">
+            No photograph selected.
+        </p>
+
+        <img id="qs-preview"
+             class="qs-preview"
+             alt="Selected nameplate photograph"
+             hidden>
+
+        <button type="submit"
+                class="action-btn gold qs-submit"
+                id="qs-submit"
+                disabled>
+            Save Photo & Open AI Scanner
+        </button>
+
+        <p class="qs-note">
+            Photograph the entire nameplate clearly.
+            Your photograph will be saved before recognition.
+            You can review the AI suggestions before updating
+            any equipment information.
+        </p>
+
+    </form>
+
+    <div class="action-bar">
+
+        <a class="action-btn"
+           href="{{ url_for(
+               'manage_equipment_photos',
+               equipment_id=unit.id
+           ) }}">
+            Previously Saved Photos
+        </a>
+
+        <a class="action-btn"
+           href="/equipment/{{ unit.id }}">
+            Back to Equipment
+        </a>
+
+        <a class="action-btn"
+           href="/properties/{{ property.id }}">
+            Back to Property
+        </a>
+
+    </div>
+
+</div>
+
+<script>
+(function () {
+
+    const camera = document.getElementById("camera-photo");
+    const library = document.getElementById("library-photo");
+    const preview = document.getElementById("qs-preview");
+    const filename = document.getElementById("qs-filename");
+    const submit = document.getElementById("qs-submit");
+    const component = document.getElementById("component");
+    const form = document.getElementById("quick-scan-form");
+
+    let previewUrl = null;
+
+    function updateButton() {
+        submit.disabled = !(
+            component.value &&
+            (camera.files.length || library.files.length)
+        );
+    }
+
+    function selectPhoto(source, other) {
+
+        if (source.files.length) {
+            other.value = "";
+        }
+
+        const file = camera.files[0] || library.files[0];
+
+        if (previewUrl) {
+            URL.revokeObjectURL(previewUrl);
+            previewUrl = null;
+        }
+
+        preview.hidden = true;
+        preview.removeAttribute("src");
+
+        if (!file) {
+            filename.textContent = "No photograph selected.";
+            updateButton();
+            return;
+        }
+
+        filename.textContent = file.name;
+
+        previewUrl = URL.createObjectURL(file);
+
+        preview.onload = function () {
+            preview.hidden = false;
+        };
+
+        preview.onerror = function () {
+            preview.hidden = true;
+        };
+
+        preview.src = previewUrl;
+
+        updateButton();
+    }
+
+    camera.addEventListener("change", function () {
+        selectPhoto(camera, library);
+    });
+
+    library.addEventListener("change", function () {
+        selectPhoto(library, camera);
+    });
+
+    component.addEventListener("change", updateButton);
+
+    form.addEventListener("submit", function () {
+        submit.disabled = true;
+        submit.textContent = "Saving Photograph...";
+    });
+
+    updateButton();
+
+})();
+</script>
+
+{% endblock %}

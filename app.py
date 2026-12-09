@@ -1423,6 +1423,32 @@ def ui_add_equipment(property_id):
     property = Property.query.get_or_404(property_id)
 
     if request.method == "POST":
+        scan_requested = request.form.get("next_action") == "scan"
+
+        if scan_requested:
+            from flask import abort
+
+            if current_user().role != "admin":
+                abort(403)
+
+            if not valid_equipment_csrf(
+                request.form.get("scan_csrf_token")
+            ):
+                abort(403)
+
+            if property.archived:
+                abort(404)
+
+            from modules.equipment_manager.scan_history import (
+                scan_history_available
+            )
+
+            if not photo_links_available(db):
+                abort(503)
+
+            if not scan_history_available(db):
+                abort(503)
+
         eq = Equipment(
             property_id=property.id,
             unit_name=request.form.get("unit_name") or "HVAC Unit",
@@ -1445,9 +1471,22 @@ def ui_add_equipment(property_id):
         db.session.add(eq)
         db.session.commit()
         flash("Equipment added.")
+
+        if scan_requested:
+            return redirect(url_for(
+                "quick_nameplate_upload",
+                equipment_id=eq.id
+            ))
         return redirect(url_for("property_detail", property_id=property.id))
 
-    return render_template("ui_equipment_form.html", property=property, equipment=None, title="Add Equipment")
+    return render_template(
+        "ui_equipment_form.html",
+        property=property,
+        equipment=None,
+        title="Add Equipment",
+        user=current_user(),
+        scan_csrf=equipment_csrf_token()
+    )
 
 
 @app.route("/ui/equipment/<int:equipment_id>/edit", methods=["GET", "POST"])
@@ -1818,6 +1857,162 @@ def equipment_detail(equipment_id):
         current_user=current_user()
     )
 
+
+
+
+
+@app.route(
+    "/equipment/<int:equipment_id>/quick-scan",
+    methods=["GET", "POST"]
+)
+@login_required
+@admin_required
+def quick_nameplate_upload(equipment_id):
+    from flask import abort
+    from modules.equipment_manager.scan_history import (
+        scan_history_available
+    )
+
+    unit = Equipment.query.get_or_404(equipment_id)
+    prop = Property.query.get_or_404(unit.property_id)
+
+    if prop.archived:
+        abort(404)
+
+    if not photo_links_available(db):
+        abort(503)
+
+    if not scan_history_available(db):
+        abort(503)
+
+    components = (
+        "condenser",
+        "evaporator",
+        "furnace",
+        "air_handler",
+        "heat_pump"
+    )
+
+    if request.method == "POST":
+
+        if not valid_equipment_csrf(
+            request.form.get("csrf_token")
+        ):
+            abort(403)
+
+        component = request.form.get("component", "")
+
+        if component not in components:
+            abort(400)
+
+        photos = [
+            request.files.get("camera_photo"),
+            request.files.get("library_photo")
+        ]
+
+        photos = [
+            photo for photo in photos
+            if photo and photo.filename
+        ]
+
+        if len(photos) != 1:
+            flash("Please select exactly one photograph.")
+            return redirect(url_for(
+                "quick_nameplate_upload",
+                equipment_id=unit.id
+            ))
+
+        photo = photos[0]
+
+        if not allowed_file(photo.filename):
+            flash("Unsupported photograph format.")
+            return redirect(url_for(
+                "quick_nameplate_upload",
+                equipment_id=unit.id
+            ))
+
+        try:
+            filename, latitude, longitude = save_uploaded_photo(
+                photo, f"property_{prop.id}"
+            )
+        except (
+            ValueError, OSError,
+            Image.DecompressionBombError,
+            Image.DecompressionBombWarning
+        ):
+            flash("Unable to process photograph.")
+            return redirect(url_for(
+                "quick_nameplate_upload",
+                equipment_id=unit.id
+            ))
+
+        record = PropertyPhoto(
+            property_id=prop.id,
+            filename=filename,
+            caption=(
+                "Nameplate - " + unit.unit_name
+                + " - " + component.replace("_", " ").title()
+            )[:255],
+            latitude=latitude,
+            longitude=longitude
+        )
+
+        from sqlalchemy.exc import SQLAlchemyError
+
+        try:
+            db.session.add(record)
+            db.session.commit()
+            photo_id = record.id
+        except SQLAlchemyError:
+            db.session.rollback()
+            app.logger.exception("Nameplate photo record failed")
+            flash(
+                "Photo file was retained, but its database "
+                "record could not be saved."
+            )
+            return redirect(url_for(
+                "quick_nameplate_upload",
+                equipment_id=unit.id
+            ))
+
+        try:
+            link_photo(
+                db,
+                unit.id,
+                "property_photo",
+                photo_id,
+                component,
+                "nameplate",
+                current_user().id
+            )
+        except (ValueError, LookupError, SQLAlchemyError):
+            db.session.rollback()
+            flash(
+                "Photograph saved to property. "
+                "Equipment assignment needs attention."
+            )
+            return redirect(url_for(
+                "manage_equipment_photos",
+                equipment_id=unit.id
+            ))
+
+        flash("Nameplate photograph saved. Ready for AI analysis.")
+
+        return redirect(url_for(
+            "nameplate_scanner.scan_photo",
+            equipment_id=unit.id,
+            category="property_photo",
+            photo_id=photo_id
+        ))
+
+    return render_template(
+        "quick_nameplate_upload.html",
+        unit=unit,
+        property=prop,
+        components=components,
+        csrf=equipment_csrf_token(),
+        user=current_user()
+    )
 
 
 # ===== EQUIPMENT PHOTOGRAPH ASSOCIATIONS =====

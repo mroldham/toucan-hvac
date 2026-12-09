@@ -1,6 +1,24 @@
 {% extends "base.html" %}
 {% block content %}
 
+{% if user is defined and user.role == "admin" %}
+<div class="card">
+    <h2>AI Equipment Scanner</h2>
+
+    <a class="action-btn gold"
+       href="{{ url_for(
+           'quick_nameplate_upload',
+           equipment_id=unit.id
+       ) }}">
+        Take Photo / AI Scan
+    </a>
+
+    <p>Take a new photograph or choose one
+       from your photo library.</p>
+</div>
+{% endif %}
+
+
 <div class="card">
   <h1>Equipment Detail</h1>
 

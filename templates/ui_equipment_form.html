@@ -14,7 +14,40 @@
     <label>Unit Name</label>
     <input name="unit_name" value="{{ equipment.unit_name if equipment else '' }}" placeholder="Main system, upstairs unit, downstairs unit" required>
 
-    <label>Filter Size</label>
+
+    {% if not equipment and user is defined
+          and user.role == "admin" %}
+
+    <div style="background:#eef9f8;
+                border:1px solid #cee6e3;
+                border-radius:14px;
+                padding:16px;
+                margin:16px 0;">
+
+        <h2 style="margin-top:0;">
+            AI Equipment Registration
+        </h2>
+
+        <p>Enter the unit name above, then photograph
+           the equipment nameplate.</p>
+
+        <button type="submit"
+                name="next_action"
+                value="scan"
+                class="action-btn gold"
+                style="width:100%;min-height:48px;">
+            📷 Save &amp; Scan with AI
+        </button>
+
+        <p style="font-size:14px;">
+            Or continue below to enter information manually.
+        </p>
+
+    </div>
+
+    {% endif %}
+
+<label>Filter Size</label>
     <input name="filter_size" value="{{ equipment.filter_size if equipment else '' }}" placeholder="20x25x1">
 
 
@@ -67,7 +100,7 @@
     <label>Air Handler Serial Number</label>
     <input name="air_handler_serial" value="{{ equipment.air_handler_serial if equipment else '' }}">
 
-    
+
     <h2>Filter Reminder</h2>
 
     <label>Last Filter Change Date</label>
@@ -94,7 +127,39 @@
     <label>Notes</label>
     <textarea name="notes">{{ equipment.notes if equipment else '' }}</textarea>
 
-    <button type="submit">Save Equipment</button>
+
+    {% if not equipment and user is defined
+          and user.role == "admin" %}
+
+    <input type="hidden"
+           name="scan_csrf_token"
+           value="{{ scan_csrf }}">
+
+    <div style="display:flex;flex-wrap:wrap;gap:12px;">
+
+
+
+        <button type="submit"
+                name="next_action"
+                value="manual"
+                class="action-btn">
+            Save Equipment Manually
+        </button>
+
+    </div>
+
+    <p style="color:#536b70;">
+        For AI registration, enter a unit name.
+        You can fill in additional information
+        by scanning the equipment nameplates.
+    </p>
+
+    {% else %}
+
+        <button type="submit">Save Equipment</button>
+
+    {% endif %}
+
   </form>
 </div>
 

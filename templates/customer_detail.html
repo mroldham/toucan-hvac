@@ -172,6 +172,16 @@
     <span>Refrigerant: {{ eq.refrigerant_type or "Not recorded" }}</span>
 
     <div class="cc-actions">
+      {% if is_admin %}
+      <a class="action-btn gold"
+         href="{{ url_for(
+             'quick_nameplate_upload',
+             equipment_id=eq.id
+         ) }}">
+          AI Scan
+      </a>
+      {% endif %}
+
       <a class="action-btn"
          href="/equipment/{{ eq.id }}">Open Equipment</a>
 
