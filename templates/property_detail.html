@@ -42,6 +42,17 @@
   {% endif %}
 
   <div class="action-bar">
+
+    <a class="action-btn gold"
+       href="{{ url_for(
+           'new_service_job',
+           customer_id=property.customer_id,
+           property_id=property.id,
+           quick=1
+       ) }}">
+        Quick Service Record
+    </a>
+
     <a class="action-btn"
        href="{{ url_for(
            'new_service_job',
@@ -213,7 +224,12 @@
         </a>
 
         <a class="action-btn gold"
-           href="/service-jobs/new?equipment_id={{ unit.id }}">
+           href="{{ url_for(
+        'new_service_job',
+        customer_id=property.customer_id,
+        property_id=property.id,
+        equipment_id=unit.id
+    ) }}">
            Add Job
         </a>
 
@@ -317,5 +333,8 @@
 </div>
 
 {% endif %}
+
+
+{% include "service_history_section.html" %}
 
 {% endblock %}

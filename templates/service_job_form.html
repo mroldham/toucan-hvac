@@ -5,6 +5,22 @@
   <h1>Add Job / Service Call</h1>
 
   <form method="POST" class="form-card">
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ service_csrf_token() }}">
+
+
+    {% if quick_mode %}
+    <input type="hidden" name="quick_mode" value="1">
+
+    <div style="background:#eef9f8;padding:14px;
+                border-radius:12px;margin-bottom:16px;">
+        <h2>Quick Service Record</h2>
+        <p>Document completed work without scheduling
+           another appointment.</p>
+    </div>
+    {% endif %}
+
 
     <label>Customer</label>
     <select name="customer_id">
@@ -28,6 +44,32 @@
       {% endfor %}
     </select>
 
+    <label>Equipment (Optional)</label>
+    <select name="equipment_id">
+        <option value="">General property service</option>
+        {% for unit in equipment_options %}
+        <option value="{{ unit.id }}"
+            data-property-id="{{ unit.property_id }}"
+            {% if selected_equipment_id == unit.id %}
+            selected{% endif %}>
+            {{ unit.unit_name }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <label>Actual Service Date and Time (Optional)</label>
+    <input type="datetime-local"
+           name="service_at"
+           value="{{ service_at_local }}">
+
+    <small>
+        Central Time. Leave blank if the actual
+        service time is unknown.
+    </small>
+
+
+
+    {% if not quick_mode %}
     <label>Assign Technician</label>
     <select name="technician">
       <option value="">Unassigned</option>
@@ -51,7 +93,7 @@
     <label>Scheduled Date</label>
     <input type="date" name="scheduled_date">
 
-    
+
     <label>Priority</label>
     <select name="priority">
       <option value="Normal" {% if job is defined and job.priority == "Normal" %}selected{% endif %}>Normal</option>
@@ -69,10 +111,44 @@
       <option>Cancelled</option>
     </select>
 
+    {% else %}
+    <input type="hidden" name="technician"
+           value="{{ user.name }}">
+    <input type="hidden" name="status"
+           value="Completed">
+    <input type="hidden" name="description"
+           value="Service Record">
+    {% endif %}
+
+    <label>Work Performed
+        {% if not quick_mode %}(Optional){% endif %}
+    </label>
+    <textarea name="work_performed" {% if quick_mode %}required{% endif %}
+        placeholder="Repairs, diagnostics, maintenance or parts replaced"></textarea>
+
     <label>Job Notes</label>
     <textarea name="notes" placeholder="Customer complaint, gate code, equipment notes, diagnosis, etc."></textarea>
 
+    {% if quick_mode %}
+
+    <button type="submit" class="action-btn">
+        Save Service Record
+    </button>
+
+    {% if user.role == "admin" %}
+    <button type="submit"
+            name="next_action"
+            value="invoice"
+            class="action-btn gold">
+        Save &amp; Create Invoice
+    </button>
+    {% endif %}
+
+    {% else %}
+
     <button type="submit">Save Job</button>
+
+    {% endif %}
   </form>
 </div>
 
@@ -134,6 +210,59 @@
 
     filterProperties();
 
+})();
+</script>
+
+
+
+<script id="toucan-equipment-selection">
+(function () {
+    const property = document.querySelector(
+        'select[name="property_id"]'
+    );
+
+    const equipment = document.querySelector(
+        'select[name="equipment_id"]'
+    );
+
+    if (!property || !equipment) return;
+
+    const options = Array.from(equipment.options);
+
+    function filterEquipment() {
+        const selected = equipment.value;
+
+        equipment.replaceChildren();
+
+        options.forEach(function (option) {
+            if (
+                option.value === "" ||
+                option.dataset.propertyId === property.value
+            ) {
+                equipment.appendChild(option);
+            }
+        });
+
+        const available = Array.from(
+            equipment.options
+        ).some(function (option) {
+            return option.value === selected;
+        });
+
+        equipment.value = available ? selected : "";
+    }
+
+    property.addEventListener("change", filterEquipment);
+
+    const customer = document.querySelector(
+        'select[name="customer_id"]'
+    );
+
+    if (customer) {
+        customer.addEventListener("change", filterEquipment);
+    }
+
+    filterEquipment();
 })();
 </script>
 

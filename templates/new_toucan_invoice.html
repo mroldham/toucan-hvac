@@ -48,7 +48,7 @@
     <div id="items" class="simple-invoice-lines">
 
       <div class="simple-invoice-line">
-        <input name="description[]" placeholder="Service / Work Performed" value="{% if job %}{{ job.description }}{% endif %}">
+        <input name="description[]" placeholder="Service / Work Performed" value="{{ (job.work_performed or job.description or "") if job else "" }}">
         <input name="quantity[]" type="hidden" value="1">
         <input name="unit_price[]" class="amount-input" placeholder="Amount" inputmode="decimal" oninput="updateSimpleTotal()">
       </div>
@@ -64,7 +64,7 @@
     </div>
 
     <label>Notes</label>
-    <textarea name="notes" placeholder="Private/internal notes or extra invoice notes">{% if job and job.work_performed %}{{ job.work_performed }}{% endif %}</textarea>
+    <textarea name="notes" placeholder="Private/internal notes or extra invoice notes"></textarea>
 
     <button class="action-btn gold" type="submit">Create Invoice</button>
 

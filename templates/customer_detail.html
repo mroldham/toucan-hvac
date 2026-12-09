@@ -95,6 +95,16 @@
     {% endif %}
     <a class="action-btn" href="/customers/{{ customer.id }}/add-property">+ Add Property</a>
     <a class="action-btn" href="/service-jobs/new?customer_id={{ customer.id }}">+ Add Job</a>
+
+    <a class="action-btn gold"
+       href="{{ url_for(
+           'new_service_job',
+           customer_id=customer.id,
+           quick=1
+       ) }}">
+        Quick Service Record
+    </a>
+
     {% if is_admin %}<a class="action-btn" href="/invoice-center/new?customer_id={{ customer.id }}">+ Create Invoice</a>{% endif %}
     <a class="action-btn" href="/customers">Back to Customers</a>
 
@@ -246,7 +256,12 @@
     {% for job in jobs %}
     <tr>
       <td>{{ job.scheduled_date }}</td>
-      <td>{{ job.description }}</td>
+      <td>
+        <strong>{{ job.description or "Service Call" }}</strong>
+        {% if job.work_performed %}
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ job.work_performed }}</p>
+        {% endif %}
+      </td>
       <td>{{ job.technician }}</td>
       <td>{{ job.status }}</td>
       <td><a class="action-btn" href="/service-jobs/{{ job.id }}">Open Job</a></td>

@@ -364,4 +364,27 @@
 
 {% endif %}
 
+
+{% if property and not property.archived %}
+
+<div class="card">
+
+    <a class="action-btn gold"
+       href="{{ url_for(
+           'new_service_job',
+           customer_id=property.customer_id,
+           property_id=property.id,
+           equipment_id=unit.id,
+           quick=1
+       ) }}">
+        Quick Service Record
+    </a>
+
+</div>
+
+{% endif %}
+
+
+{% include "service_history_section.html" %}
+
 {% endblock %}

@@ -5,6 +5,10 @@
   <h1>Edit Job / Service Call</h1>
 
   <form method="POST" class="form-card">
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ service_csrf_token() }}">
+
 
     <label>Customer</label>
     <select name="customer_id">
@@ -25,6 +29,31 @@
         </option>
       {% endfor %}
     </select>
+
+    <label>Equipment (Optional)</label>
+    <select name="equipment_id">
+        <option value="">General property service</option>
+        {% for unit in equipment_options %}
+        <option value="{{ unit.id }}"
+            data-property-id="{{ unit.property_id }}"
+            {% if selected_equipment_id == unit.id %}
+            selected{% endif %}>
+            {{ unit.unit_name }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <label>Actual Service Date and Time (Optional)</label>
+    <input type="datetime-local"
+           name="service_at"
+           value="{{ service_at_local }}">
+
+    <small>
+        Central Time. Leave blank if the actual
+        service time is unknown.
+    </small>
+
+
 
     <label>Assign Technician</label>
     <select name="technician">
@@ -75,5 +104,58 @@
     <a class="action-btn" href="/service-jobs">Back to Jobs</a>
   </div>
 </div>
+
+
+
+<script id="toucan-equipment-selection">
+(function () {
+    const property = document.querySelector(
+        'select[name="property_id"]'
+    );
+
+    const equipment = document.querySelector(
+        'select[name="equipment_id"]'
+    );
+
+    if (!property || !equipment) return;
+
+    const options = Array.from(equipment.options);
+
+    function filterEquipment() {
+        const selected = equipment.value;
+
+        equipment.replaceChildren();
+
+        options.forEach(function (option) {
+            if (
+                option.value === "" ||
+                option.dataset.propertyId === property.value
+            ) {
+                equipment.appendChild(option);
+            }
+        });
+
+        const available = Array.from(
+            equipment.options
+        ).some(function (option) {
+            return option.value === selected;
+        });
+
+        equipment.value = available ? selected : "";
+    }
+
+    property.addEventListener("change", filterEquipment);
+
+    const customer = document.querySelector(
+        'select[name="customer_id"]'
+    );
+
+    if (customer) {
+        customer.addEventListener("change", filterEquipment);
+    }
+
+    filterEquipment();
+})();
+</script>
 
 {% endblock %}

@@ -291,6 +291,14 @@ class ServiceJob(db.Model):
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
+    notes = db.Column(db.Text)
+    work_performed = db.Column(db.Text)
+    equipment_id = db.Column(db.Integer)
+    service_at = db.Column(db.DateTime)
+    completed_at = db.Column(db.DateTime)
+    updated_at = db.Column(db.DateTime)
+    created_by_user_id = db.Column(db.Integer)
+
 
 
 class PriceItem(db.Model):
@@ -375,6 +383,20 @@ def uploaded_photo(filename):
 
     if Path(filename).name != filename:
         abort(404)
+    user = current_user()
+
+    if not user:
+        abort(403)
+
+    if user.role != "admin":
+
+        job_photos = ServiceJobPhoto.query.filter_by(
+            filename=filename
+        ).all()
+
+        for job_photo in job_photos:
+            authorized_service_job(job_photo.job_id)
+
     response = send_from_directory(
         app.config["UPLOAD_FOLDER"], filename
     )
@@ -631,8 +653,15 @@ def create_customer():
     return redirect(url_for("customers"))
 
 @app.route('/service-jobs')
+@login_required
 def service_jobs():
-    jobs = ServiceJob.query.all()
+    user = current_user()
+    query = ServiceJob.query
+
+    if user.role != "admin":
+        query = query.filter_by(technician=user.name)
+
+    jobs = query.all()
     customers = {c.id: c for c in Customer.query.all()}
     properties = {p.id: p for p in Property.query.all()}
     return render_template(
@@ -858,6 +887,9 @@ def property_detail(property_id):
 
     return render_template(
         "property_detail.html",
+        service_history=service_history_for(
+            current_user(), prop.id
+        ),
         user=current_user(),
         property=prop,
         prop=prop,
@@ -1579,6 +1611,118 @@ def ui_archive_equipment(equipment_id):
     ))
 
 
+def resolve_service_equipment(values, property_id):
+    from flask import abort
+
+    raw = values.get("equipment_id", "")
+
+    if not raw or not str(raw).strip():
+        return None
+
+    try:
+        equipment_id = int(raw)
+    except (TypeError, ValueError):
+        abort(400, description="Invalid equipment selection.")
+
+    if equipment_id <= 0:
+        abort(400, description="Invalid equipment selection.")
+
+    equipment = db.session.get(Equipment, equipment_id)
+
+    if equipment is None:
+        abort(404, description="Equipment not found.")
+
+    if not property_id or equipment.property_id != int(property_id):
+        abort(400, description="Equipment belongs to another property.")
+
+    return equipment
+
+
+def service_history_for(user, property_id, equipment_id=None):
+    from sqlalchemy import func
+
+    if not user or (user.role != "admin" and not user.name):
+        return []
+
+    query = ServiceJob.query.filter_by(
+        property_id=property_id
+    )
+
+    if equipment_id is not None:
+        query = query.filter_by(
+            equipment_id=equipment_id
+        )
+
+    if user.role != "admin":
+        query = query.filter_by(
+            technician=user.name
+        )
+
+    jobs = query.order_by(
+        func.coalesce(
+            ServiceJob.service_at,
+            ServiceJob.created_at
+        ).desc(),
+        ServiceJob.id.desc()
+    ).all()
+
+    return [
+        {
+            "job": job,
+            "service_time": service_local_datetime(job.service_at),
+            "created_time": service_local_datetime(job.created_at)
+        }
+        for job in jobs
+    ]
+
+
+def service_local_datetime(value):
+    from datetime import timezone
+    from zoneinfo import ZoneInfo
+
+    if value is None:
+        return ""
+
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+
+    return value.astimezone(
+        ZoneInfo("America/Chicago")
+    ).strftime("%Y-%m-%dT%H:%M")
+
+
+def parse_service_datetime(value):
+    from flask import abort
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+
+    if not value or not value.strip():
+        return None
+
+    try:
+        local_time = datetime.strptime(
+            value.strip(), "%Y-%m-%dT%H:%M"
+        )
+    except ValueError:
+        abort(400, description="Invalid service date or time.")
+
+    zone = ZoneInfo("America/Chicago")
+    aware = local_time.replace(tzinfo=zone)
+
+    utc_time = aware.astimezone(timezone.utc)
+
+    if utc_time.astimezone(zone).replace(tzinfo=None) != local_time:
+        abort(400, description="Invalid local service time.")
+
+    if (
+        local_time.replace(tzinfo=zone, fold=0).utcoffset()
+        != local_time.replace(tzinfo=zone, fold=1).utcoffset()
+    ):
+        abort(400, description="Ambiguous daylight saving time.")
+
+    return utc_time.replace(tzinfo=None)
+
+
 @app.route("/service-jobs/new", methods=["GET", "POST"])
 @login_required
 def new_service_job():
@@ -1589,7 +1733,32 @@ def new_service_job():
         else request.args
     )
 
+    quick_mode = (
+        request.form.get("quick_mode") == "1"
+        if request.method == "POST"
+        else request.args.get("quick") == "1"
+    )
+
     if request.method == "POST":
+        require_service_csrf()
+        from flask import abort
+
+        next_action = request.form.get("next_action", "")
+
+        if (
+            next_action == "invoice"
+            and current_user().role != "admin"
+        ):
+            abort(403)
+
+        if quick_mode and customer is None:
+            abort(400, description="Please select a customer.")
+
+        if quick_mode and not request.form.get(
+            "work_performed", ""
+        ).strip():
+            abort(400, description="Please describe the work performed.")
+
         job = ServiceJob(
             customer_id=customer.id if customer else None,
             property_id=property.id if property else None,
@@ -1597,11 +1766,55 @@ def new_service_job():
             scheduled_date=request.form.get("scheduled_date"),
             status=request.form.get("status") or "Scheduled",
             priority=request.form.get("priority") or "Normal",
-            technician=request.form.get("technician")
+            technician=(
+                request.form.get("technician")
+                if current_user().role == "admin"
+                else current_user().name
+            )
         )
+        job.notes = request.form.get(
+            "notes", ""
+        ).strip()[:10000]
+
+        equipment = resolve_service_equipment(
+            request.form, job.property_id
+        )
+
+        job.equipment_id = equipment.id if equipment else None
+
+        job.service_at = parse_service_datetime(
+            request.form.get("service_at")
+        )
+
+        job.work_performed = request.form.get(
+            "work_performed", ""
+        ).strip()[:10000]
+
+        if quick_mode:
+            job.status = "Completed"
+            job.description = "Service Record"
+
+        job.created_by_user_id = current_user().id
+        job.updated_at = datetime.utcnow()
+
+        if job.status == "Completed":
+            job.completed_at = datetime.utcnow()
+
         db.session.add(job)
         db.session.commit()
         flash("Service job added.")
+        if next_action == "invoice":
+            return redirect(url_for(
+                "invoice_from_job",
+                job_id=job.id
+            ))
+
+        if quick_mode:
+            return redirect(url_for(
+                "service_job_detail",
+                job_id=job.id
+            ))
+
         return redirect(url_for("service_jobs"))
 
     customers = Customer.query.order_by(Customer.last_name.asc(), Customer.first_name.asc()).all()
@@ -1610,9 +1823,25 @@ def new_service_job():
 
     return render_template(
         "service_job_form.html",
+        quick_mode=quick_mode,
+        user=current_user(),
         customers=customers,
         properties=properties,
         technicians=technicians,
+        equipment_options=Equipment.query.order_by(
+            Equipment.unit_name.asc()
+        ).all(),
+        selected_equipment_id=(
+            resolve_service_equipment(
+                request.args, property.id
+            ).id
+            if property and request.args.get("equipment_id")
+            else None
+        ),
+        service_at_local=(
+            service_local_datetime(datetime.utcnow())
+            if quick_mode else ""
+        ),
         customer=customer,
         property=property
     )
@@ -1671,7 +1900,14 @@ def calendar_view():
         return None
 
     try:
-        jobs = ServiceJob.query.all()
+        job_query = ServiceJob.query
+
+        if user.role != "admin":
+            job_query = job_query.filter_by(
+                technician=user.name
+            )
+
+        jobs = job_query.all()
         for job in jobs:
             job_date = None
             for field in ["scheduled_date", "date", "service_date", "created_at"]:
@@ -1761,14 +1997,64 @@ def calendar_view():
     )
 
 
+@app.context_processor
+def service_security_context():
+    return {
+        "service_csrf_token": equipment_csrf_token
+    }
+
+
+def require_service_csrf():
+    from flask import abort
+
+    if not valid_equipment_csrf(
+        request.form.get("csrf_token")
+    ):
+        abort(403, description="Invalid service security token.")
+
+
+def authorized_service_job(job_id):
+    from flask import abort
+
+    user = current_user()
+
+    if not user:
+        abort(403)
+
+    job = ServiceJob.query.get_or_404(job_id)
+
+    if user.role == "admin":
+        return job
+
+    if not user.name or job.technician != user.name:
+        abort(403)
+
+    return job
+
+
 @app.route("/service-jobs/<int:job_id>")
 @login_required
 def service_job_detail(job_id):
-    job = ServiceJob.query.get_or_404(job_id)
+    job = authorized_service_job(job_id)
     customer = Customer.query.get(job.customer_id) if job.customer_id else None
     property = Property.query.get(job.property_id) if job.property_id else None
     photos = ServiceJobPhoto.query.filter_by(job_id=job.id).order_by(ServiceJobPhoto.id.desc()).all()
-    return render_template("service_job_detail.html", job=job, customer=customer, property=property, photos=photos)
+    equipment = (
+        db.session.get(Equipment, job.equipment_id)
+        if job.equipment_id else None
+    )
+
+    return render_template(
+        "service_job_detail.html",
+        job=job,
+        customer=customer,
+        property=property,
+        photos=photos,
+        equipment=equipment,
+        service_at_local=service_local_datetime(job.service_at),
+        completed_at_local=service_local_datetime(job.completed_at),
+        user=current_user()
+    )
 
 
 
@@ -1776,20 +2062,68 @@ def service_job_detail(job_id):
 @app.route("/service-jobs/<int:job_id>/edit", methods=["GET", "POST"])
 @login_required
 def edit_service_job(job_id):
-    job = ServiceJob.query.get_or_404(job_id)
+    job = authorized_service_job(job_id)
 
     if request.method == "POST":
-        job.customer_id = request.form.get("customer_id") or None
-        job.property_id = request.form.get("property_id") or None
-        job.technician = request.form.get("technician")
+        require_service_csrf()
+        old_property_id = job.property_id
+
+        posted_customer = request.form.get(
+            "customer_id", str(job.customer_id or "")
+        )
+        posted_property = request.form.get(
+            "property_id", str(job.property_id or "")
+        )
+
+        if (
+            posted_customer != str(job.customer_id or "")
+            or posted_property != str(job.property_id or "")
+        ):
+            customer, property = resolve_customer_property({
+                "customer_id": posted_customer,
+                "property_id": posted_property
+            })
+
+            job.customer_id = customer.id if customer else None
+            job.property_id = property.id if property else None
+
+        if "equipment_id" in request.form:
+            equipment = resolve_service_equipment(
+                request.form, job.property_id
+            )
+            job.equipment_id = equipment.id if equipment else None
+
+        elif old_property_id != job.property_id:
+            job.equipment_id = None
+
+        if "service_at" in request.form:
+            job.service_at = parse_service_datetime(
+                request.form.get("service_at")
+            )
+        if current_user().role == "admin":
+            if "technician" in request.form:
+                job.technician = request.form.get("technician")
         job.description = request.form.get("description")
         job.scheduled_date = request.form.get("scheduled_date")
+        previous_status = job.status
         job.status = request.form.get("status")
+
+        if (
+            job.status == "Completed"
+            and previous_status != "Completed"
+            and job.completed_at is None
+        ):
+            job.completed_at = datetime.utcnow()
+
+        job.updated_at = datetime.utcnow()
         job.priority = request.form.get("priority") or "Normal"
-        if hasattr(job, "notes"):
-            job.notes = request.form.get("notes")
-        if hasattr(job, "work_performed"):
-            job.work_performed = request.form.get("work_performed")
+        for field in ("notes", "work_performed"):
+            if field in request.form:
+                setattr(
+                    job,
+                    field,
+                    request.form[field].strip()[:10000]
+                )
 
         db.session.commit()
         flash("Job updated.")
@@ -1805,17 +2139,42 @@ def edit_service_job(job_id):
         customers=customers,
         properties=properties,
         technicians=technicians,
+        equipment_options=Equipment.query.order_by(
+            Equipment.unit_name.asc()
+        ).all(),
+        selected_equipment_id=job.equipment_id,
+        service_at_local=service_local_datetime(job.service_at),
         user=current_user()
     )
 
 @app.route("/service-jobs/<int:job_id>/update", methods=["POST"])
 @login_required
 def update_service_job(job_id):
-    job = ServiceJob.query.get_or_404(job_id)
-    job.status = request.form.get("status")
-    job.technician = request.form.get("technician")
-    if hasattr(job, "work_performed"):
-        job.work_performed = request.form.get("work_performed")
+    job = authorized_service_job(job_id)
+    require_service_csrf()
+    previous_status = job.status
+    job.status = request.form.get("status") or job.status
+
+    if (
+        job.status == "Completed"
+        and previous_status != "Completed"
+        and job.completed_at is None
+    ):
+        job.completed_at = datetime.utcnow()
+
+    if "service_at" in request.form:
+        job.service_at = parse_service_datetime(
+            request.form.get("service_at")
+        )
+
+    job.updated_at = datetime.utcnow()
+    if current_user().role == "admin":
+        if "technician" in request.form:
+            job.technician = request.form.get("technician")
+    if "work_performed" in request.form:
+        job.work_performed = request.form[
+            "work_performed"
+        ].strip()[:10000]
     db.session.commit()
     flash("Job updated.")
     return redirect(url_for("service_job_detail", job_id=job.id))
@@ -1898,6 +2257,11 @@ def equipment_detail(equipment_id):
 
     return render_template(
         "equipment_detail.html",
+        service_history=service_history_for(
+            current_user(),
+            unit.property_id,
+            unit.id
+        ),
         unit=unit,
         equipment=unit,
         equipment_photos=equipment_photos,
@@ -2231,46 +2595,85 @@ def field_dashboard():
     )
 
 
+def save_service_job_photo(job, file, caption):
+    if not allowed_file(file.filename):
+        raise ValueError("Unsupported photograph format.")
+
+    filename, latitude, longitude = save_uploaded_photo(
+        file, f"job_{job.id}"
+    )
+
+    photo = ServiceJobPhoto(
+        job_id=job.id,
+        filename=filename,
+        caption=(caption or "")[:255],
+        latitude=latitude,
+        longitude=longitude,
+        uploaded_at=datetime.utcnow(),
+        uploaded_by_user_id=current_user().id
+    )
+
+    db.session.add(photo)
+    return photo
+
+
 @app.route("/jobs/<int:job_id>/quick-update", methods=["POST"])
 @login_required
 def quick_update_job(job_id):
-    job = ServiceJob.query.get_or_404(job_id)
+    job = authorized_service_job(job_id)
+    require_service_csrf()
 
     status = request.form.get("status")
     note = request.form.get("note")
 
+    previous_status = job.status
+
     if status:
         job.status = status
 
-    if note:
-        if hasattr(job, "description"):
-            old_text = job.description or ""
-            job.description = (old_text + "\n\nField note: " + note).strip()
-        else:
-            print("FIELD NOTE:", note)
+    if (
+        job.status == "Completed"
+        and previous_status != "Completed"
+        and job.completed_at is None
+    ):
+        job.completed_at = datetime.utcnow()
+
+    job.updated_at = datetime.utcnow()
+
+    if note and note.strip():
+        from zoneinfo import ZoneInfo
+        from datetime import timezone
+
+        recorded = datetime.now(timezone.utc).astimezone(
+            ZoneInfo("America/Chicago")
+        )
+
+        entry = (
+            recorded.strftime("%Y-%m-%d %I:%M %p %Z")
+            + " - " + current_user().name
+            + "\n" + note.strip()[:10000]
+        )
+
+        job.notes = (
+            (job.notes or "") + "\n\n" + entry
+        ).strip()
 
     file = request.files.get("photo")
+
     if file and file.filename:
-        upload_dir = app.config["UPLOAD_FOLDER"]
-        os.makedirs(upload_dir, exist_ok=True)
-
-        from uuid import uuid4
-        filename = (
-            "job_" + str(job.id) + "_"
-            + uuid4().hex + "_"
-            + secure_filename(file.filename)[-150:]
-        )
-        file.save(os.path.join(upload_dir, filename))
-
         try:
-            photo = ServiceJobPhoto(
-                job_id=job.id,
-                filename=filename,
-                caption=note or "Field photo"
+            save_service_job_photo(
+                job, file, note or "Field photo"
             )
-            db.session.add(photo)
-        except Exception as e:
-            print("Photo record skipped:", e)
+        except (
+            ValueError, OSError,
+            Image.DecompressionBombError,
+            Image.DecompressionBombWarning
+        ):
+            flash(
+                "Photograph could not be saved. "
+                "Your job notes will still be saved."
+            )
 
     db.session.commit()
     flash("Job updated.")
@@ -2283,36 +2686,35 @@ class ServiceJobPhoto(db.Model):
     filename = db.Column(db.String(255), nullable=False)
     caption = db.Column(db.String(255))
 
+    uploaded_at = db.Column(db.DateTime)
+    captured_at = db.Column(db.DateTime)
+    latitude = db.Column(db.Float)
+    longitude = db.Column(db.Float)
+    uploaded_by_user_id = db.Column(db.Integer)
+
 
 @app.route("/service-jobs/<int:job_id>/photos", methods=["POST"])
 @login_required
 def add_service_job_photo(job_id):
     db.create_all()
-    job = ServiceJob.query.get_or_404(job_id)
+    job = authorized_service_job(job_id)
+    require_service_csrf()
 
     file = request.files.get("photo")
     caption = request.form.get("caption")
 
     if file and file.filename:
-        upload_dir = app.config["UPLOAD_FOLDER"]
-        os.makedirs(upload_dir, exist_ok=True)
-
-        from uuid import uuid4
-        filename = (
-            "job_" + str(job.id) + "_"
-            + uuid4().hex + "_"
-            + secure_filename(file.filename)[-150:]
-        )
-        file.save(os.path.join(upload_dir, filename))
-
-        photo = ServiceJobPhoto(
-            job_id=job.id,
-            filename=filename,
-            caption=caption
-        )
-        db.session.add(photo)
-        db.session.commit()
-        flash("Job photo uploaded.")
+        try:
+            save_service_job_photo(job, file, caption)
+            db.session.commit()
+            flash("Job photo uploaded.")
+        except (
+            ValueError, OSError,
+            Image.DecompressionBombError,
+            Image.DecompressionBombWarning
+        ):
+            db.session.rollback()
+            flash("Unable to process photograph.")
 
     return redirect(url_for("service_job_detail", job_id=job.id))
 
@@ -3717,6 +4119,8 @@ def update_customer_filter_club(customer_id):
 
 
 @app.route("/executive-dashboard")
+@login_required
+@admin_required
 def executive_dashboard():
     ensure_filter_club_columns()
 

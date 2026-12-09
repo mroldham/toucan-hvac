@@ -39,13 +39,57 @@
 
 
 <div class="card">
-  <h2>Fast Status Buttons</h2>
+  <h2>Service Information</h2>
+
+    {% if equipment %}
+    <p><strong>Equipment:</strong> {{ equipment.unit_name }}</p>
+    {% endif %}
+
+    <p><strong>Actual Service:</strong>
+        {{ service_at_local.replace("T", " ")
+           if service_at_local else "Not recorded" }}
+    </p>
+
+    {% if completed_at_local %}
+    <p><strong>Marked Completed:</strong>
+        {{ completed_at_local.replace("T", " ") }}
+    </p>
+    {% endif %}
+
+    {% if job.notes %}
+    <h3>Job Notes</h3>
+    <p style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ job.notes }}</p>
+    {% endif %}
+
+    {% if job.work_performed %}
+    <h3>Work Performed</h3>
+    <p style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ job.work_performed }}</p>
+    {% endif %}
+
+    <hr>
+
+    <h2>Fast Status Buttons</h2>
+
   <div class="action-bar">
-    <a class="action-btn" href="/service-jobs/{{ job.id }}/status/Scheduled">Scheduled</a>
-    <a class="action-btn gold" href="/service-jobs/{{ job.id }}/status/In Progress">In Progress</a>
-    <a class="action-btn" href="/service-jobs/{{ job.id }}/status/Completed">Completed</a>
-    <a class="action-btn danger" href="/service-jobs/{{ job.id }}/status/Needs Parts">Needs Parts</a>
-    <a class="action-btn" href="/service-jobs/{{ job.id }}/status/Pending Quote">Pending Quote</a>
+    {% for status in [
+        "Scheduled", "In Progress", "Completed",
+        "Needs Parts", "Pending Quote"
+    ] %}
+    <form method="POST"
+          action="{{ url_for('update_service_job', job_id=job.id) }}"
+          style="display:inline;">
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ service_csrf_token() }}">
+
+        <button type="submit"
+                name="status"
+                value="{{ status }}"
+                class="action-btn">
+            {{ status }}
+        </button>
+    </form>
+    {% endfor %}
   </div>
 </div>
 
@@ -53,6 +97,10 @@
   <h2>Update Job</h2>
 
   <form method="POST" action="/service-jobs/{{ job.id }}/update" class="form-card">
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ service_csrf_token() }}">
+
     <label>Status</label>
     <select name="status">
       {% for s in ["Scheduled", "In Progress", "Completed", "Pending Quote", "Needs Parts", "Cancelled"] %}
@@ -63,8 +111,14 @@
     <label>Technician</label>
     <input name="technician" value="{{ job.technician or '' }}">
 
+    <label>Actual Service Date and Time</label>
+    <input type="datetime-local"
+           name="service_at"
+           value="{{ service_at_local }}">
+    <small>Central Time. Optional.</small>
+
     <label>Work Performed</label>
-    <textarea name="work_performed">{{ job.work_performed if job.work_performed is defined else '' }}</textarea>
+    <textarea name="work_performed">{{ job.work_performed or '' }}</textarea>
 
     <button type="submit">Save Job Update</button>
   </form>
@@ -75,6 +129,10 @@
   <h2>Job Photos</h2>
 
   <form method="POST" action="/service-jobs/{{ job.id }}/photos" enctype="multipart/form-data" class="form-card">
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ service_csrf_token() }}">
+
     <label>Upload Photo</label>
     <input type="file" name="photo" accept="image/*" capture="environment">
 

@@ -67,12 +67,20 @@
       
       <div class="action-bar">
         <form method="post" action="/jobs/{{ job.id }}/quick-update">
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ service_csrf_token() }}">
+
           <input type="hidden" name="status" value="In Progress">
           <input type="hidden" name="note" value="Arrived on site.">
           <button class="action-btn" type="submit">🚚 Arrived</button>
         </form>
 
         <form method="post" action="/jobs/{{ job.id }}/quick-update">
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ service_csrf_token() }}">
+
           <input type="hidden" name="status" value="Completed">
           <input type="hidden" name="note" value="Job completed.">
           <button class="action-btn gold" type="submit">✅ Complete Job</button>
@@ -85,6 +93,10 @@
       </div>
 
       <form method="post" action="/jobs/{{ job.id }}/quick-update" enctype="multipart/form-data" class="field-form">
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ service_csrf_token() }}">
+
         <label>Status</label>
         <select name="status">
           <option value="Open" {% if job.status == "Open" %}selected{% endif %}>Open</option>

@@ -1,0 +1,83 @@
+
+<details class="card cc-section">
+
+    <summary>
+        Service / Repair History ({{ service_history | length }})
+    </summary>
+
+    <div class="cc-section-body">
+
+    {% for entry in service_history %}
+        {% set job = entry.job %}
+
+        <div style="border:1px solid #cee6e3;
+                    border-radius:12px;
+                    padding:15px;
+                    margin:12px 0;">
+
+            <h3 style="margin-top:0;">
+                {{ job.description or "Service Record" }}
+            </h3>
+
+            {% if entry.service_time %}
+            <p>
+                <strong>Actual Service:</strong>
+                {{ entry.service_time.replace("T", " ") }}
+                CT
+            </p>
+            {% else %}
+            <p><strong>Actual Service:</strong> Not recorded</p>
+            {% endif %}
+
+            {% if job.scheduled_date %}
+            <p>
+                <strong>Scheduled:</strong>
+                {{ job.scheduled_date }}
+            </p>
+            {% endif %}
+
+            {% if entry.created_time %}
+            <p>
+                <strong>Record Created:</strong>
+                {{ entry.created_time.replace("T", " ") }}
+                CT
+            </p>
+            {% endif %}
+
+            {% if job.technician %}
+            <p>
+                <strong>Technician:</strong>
+                {{ job.technician }}
+            </p>
+            {% endif %}
+
+            <p>
+                <strong>Status:</strong>
+                {{ job.status or "Unknown" }}
+            </p>
+
+            {% if job.work_performed %}
+            <p style="white-space:pre-wrap;overflow-wrap:anywhere;">
+                {{ job.work_performed }}
+            </p>
+            {% endif %}
+
+            <a class="action-btn"
+               href="{{ url_for(
+                   'service_job_detail',
+                   job_id=job.id
+               ) }}">
+                Open Service Record
+            </a>
+
+        </div>
+
+    {% else %}
+
+        <p>No service records associated yet.</p>
+
+    {% endfor %}
+
+    </div>
+
+</details>
