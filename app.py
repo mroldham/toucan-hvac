@@ -2118,6 +2118,7 @@ class ToucanInvoiceItem(db.Model):
 
 @app.route("/invoice-center")
 @login_required
+@admin_required
 def invoice_center():
     db.create_all()
     invoices = ToucanInvoice.query.order_by(ToucanInvoice.id.desc()).all()
@@ -2128,6 +2129,7 @@ def invoice_center():
 
 @app.route("/invoice-center/new", methods=["GET", "POST"])
 @login_required
+@admin_required
 def new_toucan_invoice():
     db.create_all()
 
@@ -2186,6 +2188,7 @@ def new_toucan_invoice():
 
 @app.route("/invoice-center/from-job/<int:job_id>", methods=["GET", "POST"])
 @login_required
+@admin_required
 def invoice_from_job(job_id):
     job = ServiceJob.query.get_or_404(job_id)
     customer = Customer.query.get(job.customer_id) if job.customer_id else None
@@ -2280,6 +2283,7 @@ def invoice_asset_data(filename):
 
 @app.route("/invoice-center/<int:invoice_id>/preview")
 @login_required
+@admin_required
 def invoice_preview(invoice_id):
     import base64
 
@@ -2318,6 +2322,7 @@ def invoice_preview(invoice_id):
 
 @app.route("/invoice-center/<int:invoice_id>")
 @login_required
+@admin_required
 def toucan_invoice_detail(invoice_id):
     invoice = ToucanInvoice.query.get_or_404(invoice_id)
     items = ToucanInvoiceItem.query.filter_by(invoice_id=invoice.id).all()
@@ -2329,6 +2334,7 @@ def toucan_invoice_detail(invoice_id):
 
 @app.route("/invoice-center/<int:invoice_id>/mark-paid")
 @login_required
+@admin_required
 def mark_invoice_paid(invoice_id):
     invoice = ToucanInvoice.query.get_or_404(invoice_id)
     invoice.status = "Paid"
@@ -2455,6 +2461,7 @@ def reports_dashboard():
 
 @app.route("/reports/customers/pdf")
 @login_required
+@admin_required
 def report_customers_pdf():
     customers = Customer.query.order_by(Customer.last_name.asc(), Customer.first_name.asc()).all()
     return render_template("report_customers.html", customers=customers, user=current_user())
@@ -2754,6 +2761,7 @@ def update_equipment_warranty(equipment_id):
 
 @app.route("/reports/pricing")
 @login_required
+@admin_required
 def pricing_report():
     items = PriceItem.query.order_by(PriceItem.category.asc(), PriceItem.part_name.asc()).all()
     return render_template("pricing_report.html", items=items)
@@ -2761,6 +2769,7 @@ def pricing_report():
 
 @app.route("/reports/pricing/add", methods=["POST"])
 @login_required
+@admin_required
 def add_price_item():
 
     item = PriceItem(
@@ -2781,6 +2790,7 @@ def add_price_item():
 @app.route("/price-list")
 @app.route("/parts-price-list")
 @login_required
+@admin_required
 def price_list_shortcut():
     return redirect("/reports/pricing")
 
@@ -2791,6 +2801,7 @@ def price_list_shortcut():
 @app.route("/invoice/<int:invoice_id>")
 @app.route("/invoices/<int:invoice_id>")
 @login_required
+@admin_required
 def invoice_alias(invoice_id):
     return redirect(f"/invoice-center/{invoice_id}")
 
@@ -2798,6 +2809,7 @@ def invoice_alias(invoice_id):
 @app.route("/invoice/<int:invoice_id>/pdf")
 @app.route("/invoices/<int:invoice_id>/pdf")
 @login_required
+@admin_required
 def invoice_pdf(invoice_id):
     from io import BytesIO
     from flask import send_file, request
@@ -2846,6 +2858,7 @@ def invoice_pdf(invoice_id):
 @app.route("/invoices/<int:invoice_id>/jpg")
 @app.route("/invoice-center/<int:invoice_id>/jpg")
 @login_required
+@admin_required
 def invoice_jpg(invoice_id):
     from io import BytesIO
     from flask import send_file, request
@@ -3146,6 +3159,8 @@ def public_filter_club_thanks():
 
 
 @app.route("/reports/filter-club/signups/<int:signup_id>/convert", methods=["POST"])
+@login_required
+@admin_required
 def convert_filter_club_signup(signup_id):
     ensure_filter_club_columns()
 
@@ -3174,6 +3189,8 @@ def convert_filter_club_signup(signup_id):
 
 
 @app.route("/reports/filter-club/signups")
+@login_required
+@admin_required
 def filter_club_signups():
     signups = FilterClubSignup.query.order_by(FilterClubSignup.created_at.desc()).all()
     return render_template("filter_club_signups.html", signups=signups)
@@ -3182,6 +3199,8 @@ def filter_club_signups():
 
 
 @app.route("/reports/filter-club/due")
+@login_required
+@admin_required
 def filter_club_due_report():
     ensure_filter_club_columns()
 
@@ -3217,6 +3236,8 @@ def filter_club_due_report():
 
 
 @app.route("/reports/filter-club")
+@login_required
+@admin_required
 def filter_club_report():
     ensure_filter_club_columns()
 
