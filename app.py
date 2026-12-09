@@ -5132,6 +5132,22 @@ app.register_blueprint(
     )
 )
 
+
+from modules.search_manager.routes import create_blueprint as create_search_blueprint
+
+app.register_blueprint(
+    create_search_blueprint(
+        Customer,
+        Property,
+        Equipment,
+        ServiceJob,
+        ToucanInvoice,
+        login_required,
+        admin_required,
+        current_user
+    )
+)
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5001))
     app.run(host="0.0.0.0", port=port, debug=True)

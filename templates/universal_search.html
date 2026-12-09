@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+.tsearch-page {
+    max-width: 1100px;
+    margin: 24px auto;
+}
+.tsearch-heading {
+    background: linear-gradient(135deg,#087e80,#28c7bd);
+    color: white;
+    padding: 25px;
+    border-radius: 18px;
+    margin-bottom: 20px;
+}
+.tsearch-heading h1 {
+    margin: 0 0 8px;
+    color: white;
+}
+.tsearch-form {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+}
+.tsearch-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid #b8d8d5;
+    border-radius: 10px;
+    font-size: 16px;
+    color: #123;
+    background: white;
+}
+.tsearch-form button {
+    background: #075c60;
+    color: white;
+    border: 0;
+    border-radius: 10px;
+    padding: 14px 22px;
+    cursor: pointer;
+}
+.tsearch-group {
+    background: white;
+    border: 1px solid #d8e7e5;
+    border-radius: 16px;
+    margin: 16px 0;
+    overflow: hidden;
+}
+.tsearch-group h2 {
+    background: #e1f7f4;
+    padding: 15px 20px;
+    margin: 0;
+    font-size: 18px;
+    color: #075c60;
+}
+.tsearch-result {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
+    border-bottom: 1px solid #edf2f2;
+    text-decoration: none;
+    color: #123;
+}
+.tsearch-result:hover {
+    background: #f0fcfa;
+}
+.tsearch-result:last-child {
+    border-bottom: none;
+}
+.tsearch-result strong {
+    font-size: 17px;
+    color: #087e80;
+}
+.tsearch-detail {
+    margin-top: 5px;
+    color: #52656b;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+.tsearch-empty {
+    padding: 24px;
+    background: white;
+    border-radius: 14px;
+    color: #52656b;
+}
+.tsearch-more {
+    padding: 14px 20px;
+    color: #52656b;
+}
+@media(max-width:600px) {
+    .tsearch-heading {
+        padding: 18px;
+    }
+    .tsearch-form button {
+        padding: 12px;
+    }
+    .tsearch-result {
+        padding: 14px;
+    }
+}
+@media print {
+    .tsearch-form {
+        display: none;
+    }
+}
+</style>
+
+<div class="tsearch-page">
+
+    <div class="tsearch-heading">
+        <h1>Toucan Search</h1>
+        <p>Find customers, properties, invoices, jobs and equipment.</p>
+
+        <form class="tsearch-form"
+              method="GET"
+              action="{{ url_for('search_manager.search') }}">
+
+            <input type="search"
+                   name="q"
+                   aria-label="Search business records"
+                   placeholder="Name, address, invoice number, date..."
+                   value="{{ q }}"
+                   maxlength="150"
+                   minlength="2"
+                   required>
+
+            <button type="submit">Search</button>
+
+        </form>
+    </div>
+
+    {% if q|length >= 2 %}
+
+        {% set found = namespace(value=false) %}
+
+        {% for group in groups %}
+            {% if group['items'] %}
+
+                {% set found.value = true %}
+
+                <div class="tsearch-group">
+
+                    <h2>
+                        {{ group.title }}
+                        ({{ group['items']|length }}{% if group.more %}+{% endif %})
+                    </h2>
+
+                    {% for item in group['items'] %}
+
+                        <a class="tsearch-result"
+                           href="{{ item.url }}">
+
+                            <div>
+                                <strong>{{ item.title }}</strong>
+                                <div class="tsearch-detail">
+                                    {{ item.detail }}
+                                </div>
+                            </div>
+
+                            <span aria-hidden="true">›</span>
+
+                        </a>
+
+                    {% endfor %}
+
+                    {% if group.more %}
+                        <div class="tsearch-more">
+                            Showing the first 50 results.
+                            Refine your search for more specific results.
+                        </div>
+                    {% endif %}
+
+                </div>
+
+            {% endif %}
+        {% endfor %}
+
+        {% if not found.value %}
+            <div class="tsearch-empty">
+                No matching records found for "{{ q }}".
+                Try a different name, address or number.
+            </div>
+        {% endif %}
+
+    {% else %}
+
+        <div class="tsearch-empty">
+            <h3>What are you looking for?</h3>
+            <ul>
+                <li>Customer name or phone number</li>
+                <li>Street or service address</li>
+                <li>Invoice number or date</li>
+                <li>Equipment model or serial number</li>
+                <li>Filter size or refrigerant type</li>
+                <li>Service job description</li>
+            </ul>
+        </div>
+
+    {% endif %}
+
+</div>
+{% endblock %}

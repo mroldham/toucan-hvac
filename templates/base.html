@@ -36,6 +36,74 @@
   
 
 
+
+{% if user and user.role == "admin" %}
+<style>
+.toucan-global-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 850px;
+    margin: 12px auto 18px;
+    padding: 0 16px;
+    box-sizing: border-box;
+}
+.toucan-global-search input {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+    padding: 13px 16px;
+    border: 1px solid #a7d8d4;
+    border-radius: 12px;
+    background: white;
+    color: #123;
+    font-size: 16px;
+    box-sizing: border-box;
+}
+.toucan-global-search button {
+    flex-shrink: 0;
+    background: #087e80;
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 13px 20px;
+    font-weight: bold;
+    cursor: pointer;
+}
+@media(max-width:600px) {
+    .toucan-global-search {
+        padding: 0 10px;
+    }
+    .toucan-global-search button {
+        padding: 13px 12px;
+    }
+}
+@media print {
+    .toucan-global-search {
+        display: none;
+    }
+}
+</style>
+
+<form class="toucan-global-search"
+      method="GET"
+      action="{{ url_for('search_manager.search') }}"
+      role="search">
+
+    <input type="search"
+           name="q"
+           aria-label="Universal Toucan Search"
+           placeholder="Search names, addresses, invoices..."
+           minlength="2"
+           maxlength="150"
+           required>
+
+    <button type="submit">Search</button>
+
+</form>
+{% endif %}
+
 <div class="nav-row">
   <a class="nav-pill" href="/">Dashboard</a>
 
