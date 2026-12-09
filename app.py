@@ -2120,11 +2120,48 @@ class ToucanInvoiceItem(db.Model):
 @login_required
 @admin_required
 def invoice_center():
-    db.create_all()
-    invoices = ToucanInvoice.query.order_by(ToucanInvoice.id.desc()).all()
+    from modules.invoice_manager.filters import filter_invoices
+
+    invoices = ToucanInvoice.query.order_by(
+        ToucanInvoice.id.desc()
+    ).all()
+
     customers = {c.id: c for c in Customer.query.all()}
     properties = {p.id: p for p in Property.query.all()}
-    return render_template("invoice_center.html", invoices=invoices, customers=customers, properties=properties)
+
+    filters = {
+        "query": request.args.get("query", "").strip()[:150],
+        "start": request.args.get("start", "").strip(),
+        "end": request.args.get("end", "").strip(),
+        "status": request.args.get("status", "all"),
+        "sort": request.args.get("sort", "newest")
+    }
+
+    error = None
+
+    try:
+        results, totals = filter_invoices(
+            invoices, customers, properties, **filters
+        )
+    except ValueError as exc:
+        error = str(exc)
+        results, totals = filter_invoices(
+            [], customers, properties
+        )
+
+    return render_template(
+        "invoice_center.html",
+        invoices=results,
+        customers=customers,
+        properties=properties,
+        filters=filters,
+        totals=totals,
+        error=error,
+        user=current_user()
+    ), 200, {
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer"
+    }
 
 
 @app.route("/invoice-center/new", methods=["GET", "POST"])

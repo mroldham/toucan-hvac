@@ -1,44 +1,344 @@
 {% extends "base.html" %}
+
 {% block content %}
+<style>
+.ic-page {
+    max-width: 1250px;
+    margin: 20px auto;
+}
+.ic-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.ic-summary {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 12px;
+    margin: 20px 0;
+}
+.ic-metric {
+    background: #f0faf8;
+    border: 1px solid #cde7e3;
+    border-radius: 14px;
+    padding: 18px;
+    overflow-wrap: anywhere;
+}
+.ic-metric strong {
+    display: block;
+    font-size: clamp(20px,3vw,30px);
+    margin-top: 7px;
+}
+.ic-filters {
+    background: #f5fbfa;
+    border: 1px solid #d8e7e5;
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 20px;
+}
+.ic-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    gap: 12px;
+}
+.ic-filters label {
+    display: block;
+    font-weight: bold;
+    font-size: 14px;
+    color: #075c60;
+}
+.ic-filters input,
+.ic-filters select {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 11px;
+    font-size: 16px;
+    margin: 6px 0 12px;
+    border: 1px solid #b9d8d5;
+    border-radius: 9px;
+    background: white;
+    color: #123;
+}
+.ic-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    align-items: center;
+}
+.ic-table-wrap {
+    overflow-x: auto;
+}
+.ic-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.ic-table th {
+    background: #e1f7f4;
+    text-align: left;
+    color: #075c60;
+}
+.ic-table th,
+.ic-table td {
+    padding: 13px 10px;
+    border-bottom: 1px solid #e2eeee;
+}
+.ic-status {
+    display: inline-block;
+    padding: 6px 10px;
+    border-radius: 20px;
+    background: #edf0f1;
+    color: #52656b;
+    font-size: 13px;
+    font-weight: bold;
+    white-space: nowrap;
+}
+.ic-paid {
+    background: #dcfce7;
+    color: #166534;
+}
+.ic-unpaid {
+    background: #fff0ce;
+    color: #92400e;
+}
+.ic-error {
+    background: #fee2e2;
+    color: #991b1b;
+    padding: 14px;
+    border-radius: 9px;
+}
+.ic-note {
+    color: #52656b;
+    font-size: 13px;
+    line-height: 1.5;
+}
+@media(max-width:700px) {
+    .ic-summary {
+        grid-template-columns: 1fr;
+    }
+    .ic-filter-grid {
+        grid-template-columns: repeat(2,minmax(0,1fr));
+    }
+    .ic-table {
+        min-width: 720px;
+    }
+}
+@media print {
+    .ic-filters, .ic-actions, .ic-no-print,
+    .main-header, .page-tools {
+        display: none !important;
+    }
+    .ic-table-wrap {
+        overflow: visible;
+    }
+    .ic-table {
+        min-width: 0;
+    }
+}
+</style>
 
-<div class="card">
-  <h1>Invoices</h1>
+<div class="ic-page card">
 
-  <div class="action-bar">
-    <a class="action-btn gold" href="/invoice-center/new">+ Create Invoice</a>
-  </div>
+    <div class="ic-heading">
+        <h1>Invoice Center</h1>
+        <a class="action-btn gold ic-no-print"
+           href="/invoice-center/new">
+            + Create Invoice
+        </a>
+    </div>
 
-  <table>
-    <tr>
-      <th>Invoice #</th>
-      <th>Date</th>
-      <th>Customer</th>
-      <th>Property</th>
-      <th>Status</th>
-      <th>Total</th>
-      <th>Open</th>
-    </tr>
+    <p class="ic-note">
+        Financial totals for the invoices matching your current filters.
+    </p>
 
-    {% for inv in invoices %}
-    <tr>
-      <td>{{ inv.invoice_number }}</td>
-      <td>{{ inv.invoice_date }}</td>
-      <td>
-        {% set c = customers.get(inv.customer_id) %}
-        {% if c %}{{ c.first_name }} {{ c.last_name }}{% endif %}
-      </td>
-      <td>
-        {% set p = properties.get(inv.property_id) %}
-        {% if p %}{{ p.property_name }}{% endif %}
-      </td>
-      <td>{{ inv.status }}</td>
-      <td>${{ "%.2f"|format(inv.total or 0) }}</td>
-      <td><a class="action-btn" href="/invoice-center/{{ inv.id }}">Open</a></td>
-    </tr>
+    <div class="ic-summary">
+        <div class="ic-metric">
+            Total invoiced
+            <strong style="color:#087e80">
+                ${{ "{:,.2f}".format(totals.invoiced) }}
+            </strong>
+        </div>
+
+        <div class="ic-metric">
+            Marked paid
+            <strong style="color:#16803c">
+                ${{ "{:,.2f}".format(totals.paid) }}
+            </strong>
+        </div>
+
+        <div class="ic-metric">
+            Outstanding
+            <strong style="color:#b45309">
+                ${{ "{:,.2f}".format(totals.unpaid) }}
+            </strong>
+        </div>
+    </div>
+
+    <form class="ic-filters" method="GET"
+          action="{{ url_for('invoice_center') }}">
+
+        <label for="ic-query">Find an invoice</label>
+
+        <input id="ic-query" name="query"
+               type="search" maxlength="150"
+               value="{{ filters.query }}"
+               placeholder="Invoice number, customer, address...">
+
+        <div class="ic-filter-grid">
+
+            <div>
+                <label for="ic-start">Beginning date</label>
+                <input id="ic-start" type="date"
+                       name="start" value="{{ filters.start }}">
+            </div>
+
+            <div>
+                <label for="ic-end">Ending date</label>
+                <input id="ic-end" type="date"
+                       name="end" value="{{ filters.end }}">
+            </div>
+
+            <div>
+                <label for="ic-status">Payment status</label>
+                <select id="ic-status" name="status">
+                    {% for value, label in [
+                        ("all","All invoices"),
+                        ("paid","Paid"),
+                        ("unpaid","Unpaid"),
+                        ("draft","Draft"),
+                        ("other","Other statuses")
+                    ] %}
+                    <option value="{{ value }}"
+                      {% if filters.status == value %}selected{% endif %}>
+                        {{ label }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label for="ic-sort">Sort by</label>
+                <select id="ic-sort" name="sort">
+                    {% for value, label in [
+                        ("newest","Newest first"),
+                        ("oldest","Oldest first"),
+                        ("customer","Customer name"),
+                        ("number","Invoice number"),
+                        ("highest","Highest amount"),
+                        ("lowest","Lowest amount")
+                    ] %}
+                    <option value="{{ value }}"
+                      {% if filters.sort == value %}selected{% endif %}>
+                        {{ label }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+        </div>
+
+        <div class="ic-actions">
+            <button type="submit">Apply Filters</button>
+            <a class="action-btn"
+               href="{{ url_for('invoice_center') }}">
+                Clear Filters
+            </a>
+            <a class="action-btn gold"
+               href="{{ url_for('invoice_center', status='unpaid') }}">
+                All Unpaid Invoices
+            </a>
+            <button type="button" onclick="window.print()">
+                Print Results
+            </button>
+        </div>
+    </form>
+
+    {% if error %}
+        <p class="ic-error">{{ error }}</p>
     {% else %}
-    <tr><td colspan="7">No invoices yet.</td></tr>
-    {% endfor %}
-  </table>
-</div>
 
+    <h2>
+        {% if filters.status == "unpaid" %}
+            Unpaid Invoice Report
+        {% else %}
+            Invoice Results
+        {% endif %}
+        ({{ totals.count }})
+    </h2>
+
+    <p class="ic-note">
+        Draft total: ${{ "{:,.2f}".format(totals.draft) }}
+        &nbsp;|&nbsp;
+        Other statuses: ${{ "{:,.2f}".format(totals.other) }}
+    </p>
+
+    <div class="ic-table-wrap">
+        <table class="ic-table">
+            <thead>
+                <tr>
+                    <th>Invoice #</th>
+                    <th>Date</th>
+                    <th>Customer</th>
+                    <th>Service Address</th>
+                    <th>Status</th>
+                    <th>Total</th>
+                    <th class="ic-no-print">Open</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for inv in invoices %}
+                {% set c = customers.get(inv.customer_id) %}
+                {% set p = properties.get(inv.property_id) %}
+                {% set status = (inv.status or "")|lower|trim %}
+                <tr>
+                    <td><strong>{{ inv.invoice_number }}</strong></td>
+                    <td>{{ inv.invoice_date or "" }}</td>
+                    <td>
+                        {% if c %}
+                            {{ c.first_name }} {{ c.last_name }}
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if p %}
+                            {{ p.address or p.property_name }}
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="ic-status
+                            {% if status == 'paid' %}ic-paid
+                            {% elif status in ['unpaid','sent','open','overdue'] %}ic-unpaid
+                            {% endif %}">
+                            {{ inv.status or "Unspecified" }}
+                        </span>
+                    </td>
+                    <td>${{ "{:,.2f}".format(inv.total or 0) }}</td>
+                    <td class="ic-no-print">
+                        <a class="action-btn"
+                           href="{{ url_for('toucan_invoice_detail', invoice_id=inv.id) }}">
+                            Open
+                        </a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7">
+                        No invoices match your filters.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <p class="ic-note">
+        Outstanding totals use invoice amounts and recorded payment
+        statuses. Drafts and other statuses are excluded.
+        Partial payments are not tracked separately.
+    </p>
+
+    {% endif %}
+
+</div>
 {% endblock %}
