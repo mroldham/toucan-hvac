@@ -10,7 +10,9 @@
     <select name="customer_id">
       <option value="">Select customer</option>
       {% for c in customers %}
-        <option value="{{ c.id }}">{{ c.first_name }} {{ c.last_name }} - {{ c.phone }}</option>
+        <option value="{{ c.id }}"
+            {% if customer is defined and customer
+                  and customer.id == c.id %}selected{% endif %}>{{ c.first_name }} {{ c.last_name }} - {{ c.phone }}</option>
       {% endfor %}
     </select>
 
@@ -18,7 +20,11 @@
     <select name="property_id">
       <option value="">Select property</option>
       {% for p in properties %}
-        <option value="{{ p.id }}">{{ p.property_name }} - {{ p.address }}</option>
+        <option value="{{ p.id }}"
+            data-customer-id="{{ p.customer_id }}"
+            data-archived="{{ 'yes' if p.archived else 'no' }}"
+            {% if property is defined and property
+                  and property.id == p.id %}selected{% endif %}>{{ p.property_name }} - {{ p.address }}</option>
       {% endfor %}
     </select>
 
@@ -69,5 +75,66 @@
     <button type="submit">Save Job</button>
   </form>
 </div>
+
+
+<script id="toucan-property-selection">
+(function () {
+    const customer = document.querySelector(
+        'select[name="customer_id"]'
+    );
+
+    const property = document.querySelector(
+        'select[name="property_id"]'
+    );
+
+    if (!customer || !property) return;
+
+    const options = Array.from(property.options);
+
+    function filterProperties() {
+        const selected = property.value;
+
+        property.replaceChildren();
+
+        options.forEach(function (option) {
+            const allowed =
+                option.value === "" ||
+                (
+                    option.dataset.archived !== "yes" &&
+                    (
+                        !customer.value ||
+                        option.dataset.customerId === customer.value
+                    )
+                );
+
+            if (allowed) {
+                property.appendChild(option);
+            }
+        });
+
+        const available = Array.from(
+            property.options
+        ).some(function (option) {
+            return option.value === selected;
+        });
+
+        property.value = available ? selected : "";
+    }
+
+    customer.addEventListener("change", filterProperties);
+
+    property.addEventListener("change", function () {
+        const option = property.selectedOptions[0];
+
+        if (option && option.dataset.customerId) {
+            customer.value = option.dataset.customerId;
+            filterProperties();
+        }
+    });
+
+    filterProperties();
+
+})();
+</script>
 
 {% endblock %}

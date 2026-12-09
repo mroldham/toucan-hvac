@@ -1584,10 +1584,15 @@ def ui_archive_equipment(equipment_id):
 def new_service_job():
     db.create_all()
 
+    customer, property = resolve_customer_property(
+        request.form if request.method == "POST"
+        else request.args
+    )
+
     if request.method == "POST":
         job = ServiceJob(
-            customer_id=request.form.get("customer_id") or None,
-            property_id=request.form.get("property_id") or None,
+            customer_id=customer.id if customer else None,
+            property_id=property.id if property else None,
             description=request.form.get("description"),
             scheduled_date=request.form.get("scheduled_date"),
             status=request.form.get("status") or "Scheduled",
@@ -1607,7 +1612,9 @@ def new_service_job():
         "service_job_form.html",
         customers=customers,
         properties=properties,
-        technicians=technicians
+        technicians=technicians,
+        customer=customer,
+        property=property
     )
 
 
@@ -2422,16 +2429,80 @@ def invoice_center():
     }
 
 
+
+def resolve_customer_property(values):
+    from flask import abort
+
+    def get_id(field):
+        raw = values.get(field, "")
+        if raw is None or not str(raw).strip():
+            return None
+
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            abort(400, description="Invalid customer or property.")
+
+        if value <= 0:
+            abort(400, description="Invalid customer or property.")
+
+        return value
+
+    customer_id = get_id("customer_id")
+    property_id = get_id("property_id")
+
+    customer = (
+        db.session.get(Customer, customer_id)
+        if customer_id else None
+    )
+
+    if customer_id and customer is None:
+        abort(404, description="Customer not found.")
+
+    property = (
+        db.session.get(Property, property_id)
+        if property_id else None
+    )
+
+    if property_id and property is None:
+        abort(404, description="Property not found.")
+
+    if property:
+        if property.archived:
+            abort(400, description="Property is archived.")
+
+        if customer and customer.id != property.customer_id:
+            abort(
+                400,
+                description="Property does not belong to selected customer."
+            )
+
+        if customer is None:
+            customer = db.session.get(
+                Customer, property.customer_id
+            )
+
+            if customer is None:
+                abort(404, description="Customer not found.")
+
+    return customer, property
+
+
 @app.route("/invoice-center/new", methods=["GET", "POST"])
 @login_required
 @admin_required
 def new_toucan_invoice():
     db.create_all()
 
+    customer, property = resolve_customer_property(
+        request.form if request.method == "POST"
+        else request.args
+    )
+
     if request.method == "POST":
         invoice = ToucanInvoice(
-            customer_id=request.form.get("customer_id") or None,
-            property_id=request.form.get("property_id") or None,
+            customer_id=customer.id if customer else None,
+            property_id=property.id if property else None,
             invoice_number=generate_invoice_number(),
             invoice_date=request.form.get("invoice_date"),
             status=request.form.get("status") or "Unpaid",
@@ -2478,7 +2549,14 @@ def new_toucan_invoice():
 
     customers = Customer.query.order_by(Customer.last_name.asc(), Customer.first_name.asc()).all()
     properties = Property.query.order_by(Property.property_name.asc()).all()
-    return render_template("new_toucan_invoice.html", customers=customers, properties=properties, job=None)
+    return render_template(
+        "new_toucan_invoice.html",
+        customers=customers,
+        properties=properties,
+        customer=customer,
+        property=property,
+        job=None
+    )
 
 
 @app.route("/invoice-center/from-job/<int:job_id>", methods=["GET", "POST"])

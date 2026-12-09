@@ -27,7 +27,9 @@
     <select name="property_id">
       <option value="">Select property</option>
       {% for p in properties %}
-        <option value="{{ p.id }}" {% if property is defined and property and property.id == p.id %}selected{% endif %}>
+        <option value="{{ p.id }}"
+            data-customer-id="{{ p.customer_id }}"
+            data-archived="{{ 'yes' if p.archived else 'no' }}" {% if property is defined and property and property.id == p.id %}selected{% endif %}>
           {{ p.property_name }} - {{ p.address }}
         </option>
       {% endfor %}
@@ -91,6 +93,78 @@ function updateSimpleTotal() {
   });
   document.getElementById("simpleTotal").innerText = total.toFixed(2);
 }
+</script>
+
+
+<script id="toucan-property-selection">
+(function () {
+    const customer = document.querySelector(
+        'select[name="customer_id"]'
+    );
+
+    const property = document.querySelector(
+        'select[name="property_id"]'
+    );
+
+    if (!customer || !property) return;
+
+    const options = Array.from(property.options);
+
+    const historicalProperty =
+        {% if job and property %}
+        "{{ property.id }}";
+        {% else %}
+        "";
+        {% endif %}
+
+
+    function filterProperties() {
+        const selected = property.value;
+
+        property.replaceChildren();
+
+        options.forEach(function (option) {
+            const allowed =
+                option.value === "" ||
+                (
+                    (
+                        option.dataset.archived !== "yes" ||
+                        option.value === historicalProperty
+                    ) &&
+                    (
+                        !customer.value ||
+                        option.dataset.customerId === customer.value
+                    )
+                );
+
+            if (allowed) {
+                property.appendChild(option);
+            }
+        });
+
+        const available = Array.from(
+            property.options
+        ).some(function (option) {
+            return option.value === selected;
+        });
+
+        property.value = available ? selected : "";
+    }
+
+    customer.addEventListener("change", filterProperties);
+
+    property.addEventListener("change", function () {
+        const option = property.selectedOptions[0];
+
+        if (option && option.dataset.customerId) {
+            customer.value = option.dataset.customerId;
+            filterProperties();
+        }
+    });
+
+    filterProperties();
+
+})();
 </script>
 
 {% endblock %}

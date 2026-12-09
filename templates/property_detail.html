@@ -43,6 +43,26 @@
 
   <div class="action-bar">
     <a class="action-btn"
+       href="{{ url_for(
+           'new_service_job',
+           customer_id=property.customer_id,
+           property_id=property.id
+       ) }}">
+        + New Service Job
+    </a>
+
+    {% if user is defined and user.role == "admin" %}
+    <a class="action-btn gold"
+       href="{{ url_for(
+           'new_toucan_invoice',
+           customer_id=property.customer_id,
+           property_id=property.id
+       ) }}">
+        + Create Invoice
+    </a>
+    {% endif %}
+
+    <a class="action-btn"
        target="_blank"
        href="https://www.google.com/maps/search/?api=1&query={{ property.address | urlencode }}">
        📍 Open in Google Maps
