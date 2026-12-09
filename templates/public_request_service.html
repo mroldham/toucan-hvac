@@ -22,7 +22,15 @@ footer{text-align:center;padding:28px;color:#456;}
 <div class="section">
   <div class="card">
     <h1>Request Service</h1>
-    <form method="POST">
+
+{% if verification_error %}
+<p role="alert" style="color:#b45309;">
+    Verification could not be completed.
+    Please try again or call Toucan HVAC at
+    <a href="tel:9363342944">936-334-2944</a>.
+</p>
+{% endif %}
+<form method="POST">
       <div hidden aria-hidden="true">
         <input type="text" name="company_website"
                tabindex="-1" autocomplete="off">
@@ -34,7 +42,22 @@ footer{text-align:center;padding:28px;color:#456;}
       <input name="address" placeholder="Service Address">
       <textarea name="problem" placeholder="What is going wrong?" required></textarea>
       <input name="preferred_time" placeholder="Preferred day/time">
-      <button type="submit">Send Service Request</button>
+
+{% if turnstile_site_key %}
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js"
+        async defer></script>
+
+<div class="cf-turnstile"
+     data-sitekey="{{ turnstile_site_key }}"
+     data-action="service_request"
+     data-theme="auto"
+     data-size="flexible"></div>
+{% else %}
+<p>Online verification is temporarily unavailable.
+Please call 936-334-2944.</p>
+{% endif %}
+
+<button type="submit">Send Service Request</button>
     </form>
   </div>
 </div>

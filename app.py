@@ -3930,6 +3930,24 @@ def public_request_service():
             record_event("service_request", "rejected", details="Please describe your HVAC problem.")
             return "Please describe your HVAC problem.", 400
 
+        verified, reason = verify_turnstile(
+            request.form.get("cf-turnstile-response", ""),
+            "service_request"
+        )
+
+        if not verified:
+            record_event("service_request", "rejected", details=reason)
+            status = 503 if reason in (
+                "Verification service unavailable",
+                "Turnstile configuration unavailable"
+            ) else 400
+            return render_template(
+                "public_request_service.html",
+                turnstile_site_key=turnstile_site_key(),
+                verification_error=True,
+                submitted=request.form
+            ), status
+
         conn = sqlite3.connect(public_db_path())
         cur = conn.cursor()
         cur.execute("""
@@ -3966,7 +3984,7 @@ Problem:
 
         return render_template("public_thank_you.html", message="Your service request has been sent to Toucan HVAC.")
 
-    return render_template("public_request_service.html")
+    return render_template("public_request_service.html", turnstile_site_key=turnstile_site_key())
 
 @app.route("/order-filters", methods=["GET", "POST"])
 def public_order_filters():
@@ -4000,6 +4018,24 @@ def public_order_filters():
             return "Please enter a quantity between 1 and 100.", 400
         frequency = request.form.get("frequency", "")
         notes = request.form.get("notes", "")
+
+        verified, reason = verify_turnstile(
+            request.form.get("cf-turnstile-response", ""),
+            "filter_order"
+        )
+
+        if not verified:
+            record_event("filter_order", "rejected", details=reason)
+            status = 503 if reason in (
+                "Verification service unavailable",
+                "Turnstile configuration unavailable"
+            ) else 400
+            return render_template(
+                "public_order_filters.html",
+                turnstile_site_key=turnstile_site_key(),
+                verification_error=True,
+                submitted=request.form
+            ), status
 
         conn = sqlite3.connect(public_db_path())
         cur = conn.cursor()
@@ -4070,7 +4106,7 @@ Notes:
         except Exception as e:
             return "Stripe checkout failed: " + str(e), 500
 
-    return render_template("public_order_filters.html")
+    return render_template("public_order_filters.html", turnstile_site_key=turnstile_site_key())
 
 
 
@@ -5082,6 +5118,10 @@ app.register_blueprint(
 
 
 from modules.security_manager.activity import record_event
+from modules.security_manager.turnstile import (
+    turnstile_site_key, verify_turnstile
+)
+
 from modules.security_manager.routes import create_blueprint as create_security_blueprint
 
 app.register_blueprint(
