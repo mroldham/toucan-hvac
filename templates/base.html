@@ -104,30 +104,210 @@
 </form>
 {% endif %}
 
-<div class="nav-row">
-  <a class="nav-pill" href="/">Dashboard</a>
 
-  {% if user and user.role == "admin" %}
-    <a class="nav-pill" href="/customers">Customers</a>
-    <a class="nav-pill" href="/properties">Properties</a>
-<a class="nav-pill" href="/property-map">Map</a>
-    <a class="nav-pill" href="/service-jobs">Jobs</a>
-    <a class="nav-pill" href="/calendar">Calendar</a>
-    <a class="nav-pill" href="/invoice-center">Invoices</a>
-    <a class="nav-pill" href="/reports">Reports</a>
-    <a class="nav-pill" href="/monitoring">Monitoring</a>
-    <a class="nav-pill" href="{{ url_for('system_health.dashboard') }}">System Health</a>
-    <a class="nav-pill" href="/admin/security/">Security</a>
-    <a class="nav-pill" href="{{ url_for('photo_manager.gallery') }}">Photo Manager</a>
-        <a class="nav-pill" href="/inventory">Inventory</a>
-        <a class="nav-pill" href="/service-requests">Requests</a>
-        <a class="nav-pill" href="/public">Public Site</a>
-    <a class="nav-pill" href="/technicians">Techs</a>
-  {% endif %}
+<style>
+.toucan-navigation {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 14px auto;
+    width: 100%;
+}
+.toucan-menu {
+    position: relative;
+}
+.toucan-menu summary,
+.toucan-nav-link {
+    display: block;
+    background: #27b8ad;
+    color: white;
+    padding: 12px 18px;
+    border-radius: 11px;
+    font-weight: bold;
+    font-size: 15px;
+    text-decoration: none;
+    cursor: pointer;
+    list-style: none;
+    white-space: nowrap;
+    box-sizing: border-box;
+}
+.toucan-menu summary::-webkit-details-marker {
+    display: none;
+}
+.toucan-menu summary::after {
+    content: " ▾";
+}
+.toucan-menu[open] summary {
+    background: #087e80;
+}
+.toucan-dropdown {
+    position: absolute;
+    top: calc(100% + 7px);
+    left: 0;
+    min-width: 210px;
+    background: white;
+    border: 1px solid #c8e5e2;
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.12);
+    padding: 7px;
+    z-index: 1000;
+}
+.toucan-menu:last-child .toucan-dropdown {
+    right: 0;
+    left: auto;
+}
+.toucan-dropdown a {
+    display: block;
+    padding: 12px 14px;
+    color: #075c60;
+    text-decoration: none;
+    border-radius: 7px;
+    font-size: 15px;
+    font-weight: 600;
+}
+.toucan-dropdown a:hover,
+.toucan-dropdown a:focus-visible {
+    background: #e1f7f4;
+}
+@media(max-width:650px) {
+    .toucan-navigation {
+        display: grid;
+        grid-template-columns: repeat(2,minmax(0,1fr));
+        align-items: start;
+        gap: 8px;
+    }
+    .toucan-menu summary,
+    .toucan-nav-link {
+        text-align: center;
+        white-space: normal;
+        padding: 12px 8px;
+    }
+    .toucan-dropdown {
+        position: static;
+        min-width: 0;
+        margin-top: 5px;
+        box-shadow: none;
+    }
+}
+@media print {
+    .toucan-navigation {
+        display: none;
+    }
+}
+</style>
 
-  <a class="nav-pill" href="/tech-mobile">Field Mode</a>
-  <a class="nav-pill" href="/my-jobs">My Jobs</a>
-</div>
+<nav class="toucan-navigation"
+     aria-label="Main navigation">
+
+    <a class="toucan-nav-link" href="/">
+        Dashboard
+    </a>
+
+    {% if user and user.role == "admin" %}
+
+    <details class="toucan-menu">
+        <summary>Customers</summary>
+        <div class="toucan-dropdown">
+            <a href="/customers">Customers</a>
+            <a href="/properties">Properties</a>
+            <a href="/equipment">Equipment</a>
+            <a href="/property-map">Property Map</a>
+            <a href="{{ url_for('photo_manager.gallery') }}">
+                Photo Manager
+            </a>
+        </div>
+    </details>
+
+    <details class="toucan-menu">
+        <summary>Service</summary>
+        <div class="toucan-dropdown">
+            <a href="/service-jobs">Service Jobs</a>
+            <a href="/service-requests">Service Requests</a>
+            <a href="/tech-mobile">Field Mode</a>
+            <a href="/my-jobs">My Jobs</a>
+        </div>
+    </details>
+
+    <a class="toucan-nav-link" href="/calendar">
+        Calendar
+    </a>
+
+    <a class="toucan-nav-link" href="/invoice-center">
+        Invoices
+    </a>
+
+    <details class="toucan-menu">
+        <summary>Business</summary>
+        <div class="toucan-dropdown">
+            <a href="/reports">Reports</a>
+            <a href="/inventory">Inventory</a>
+            <a href="/public">Public Site</a>
+        </div>
+    </details>
+
+    <details class="toucan-menu">
+        <summary>Administration</summary>
+        <div class="toucan-dropdown">
+            <a href="/admin/security/">Security Center</a>
+            <a href="{{ url_for('system_health.dashboard') }}">
+                System Health
+            </a>
+            <a href="/monitoring">Monitoring</a>
+            <a href="/technicians">Technicians</a>
+        </div>
+    </details>
+
+    {% else %}
+
+    <a class="toucan-nav-link" href="/tech-mobile">
+        Field Mode
+    </a>
+
+    <a class="toucan-nav-link" href="/my-jobs">
+        My Jobs
+    </a>
+
+    {% endif %}
+
+</nav>
+
+<script>
+(function () {
+    const menus = document.querySelectorAll(".toucan-menu");
+
+    menus.forEach(menu => {
+        menu.addEventListener("toggle", () => {
+            if (menu.open) {
+                menus.forEach(other => {
+                    if (other !== menu) other.open = false;
+                });
+            }
+        });
+    });
+
+    document.addEventListener("click", event => {
+        menus.forEach(menu => {
+            if (!menu.contains(event.target)) {
+                menu.open = false;
+            }
+        });
+    });
+
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+            menus.forEach(menu => {
+                if (menu.open) {
+                    menu.open = false;
+                    menu.querySelector("summary").focus();
+                }
+            });
+        }
+    });
+})();
+</script>
+
 </header>
 
 
