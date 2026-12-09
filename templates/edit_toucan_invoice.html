@@ -135,8 +135,11 @@
                           maxlength="255"
                           rows="2">{{ item.description }}</textarea>
 
-                <div class="edit-amounts">
-                    <div>
+                <div class="edit-amounts"
+                     {% if item.quantity == 1 or item.quantity|string in ['1', '1.0'] %}
+                     style="display:block"
+                     {% endif %}>
+                    <div {% if item.quantity|string in ['1', '1.0'] %}hidden{% endif %}>
                         <label>Quantity</label>
                         <input name="quantity[]" type="number"
                                min="0.000001" step="any"
@@ -144,7 +147,7 @@
                     </div>
 
                     <div>
-                        <label>Amount per unit ($)</label>
+                        <label>Amount ($)</label>
                         <input name="unit_price[]" type="number"
                                min="0" step="any"
                                value="{{ item.unit_price }}" required>
@@ -171,15 +174,15 @@
                 <textarea name="description[]"
                           maxlength="255" rows="2"></textarea>
 
-                <div class="edit-amounts">
-                    <div>
+                <div class="edit-amounts" style="display:block">
+                    <div hidden>
                         <label>Quantity</label>
                         <input name="quantity[]" type="number"
                                min="0.000001" step="any"
                                value="1" required>
                     </div>
                     <div>
-                        <label>Amount per unit ($)</label>
+                        <label>Amount ($)</label>
                         <input name="unit_price[]" type="number"
                                min="0" step="any"
                                value="0.00" required>
@@ -192,10 +195,15 @@
             </div>
         </template>
 
-        <label for="edit-tax">Tax Rate (%)</label>
+        {% if values.tax_rate|float == 0 %}
+<input id="edit-tax" type="hidden" name="tax_rate" value="0">
+{% else %}
+<label for="edit-tax">Tax Rate (%)</label>
         <input id="edit-tax" name="tax_rate"
                type="number" min="0" max="100"
                step="any" value="{{ values.tax_rate }}" required>
+
+        {% endif %}
 
         <label for="edit-notes">Notes</label>
         <textarea id="edit-notes" name="notes"
